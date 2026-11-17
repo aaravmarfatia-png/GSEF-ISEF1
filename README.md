@@ -3,9 +3,12 @@
 Detects *Chlorella vulgaris* contamination in *Arthrospira platensis*
 (Spirulina) cultures on a hemocytometer slide. A Raspberry Pi 4 reads a USB
 webcam on the microscope, runs an 8-bit TFLite model, shows the result on a
-local screen, and sends an email when contamination reaches 2 %. A Raspberry
-Pi Pico moves the slide through a 5 × 5 grid and back to the start. Everything
-except the email works offline.
+screen, and sends an email when contamination reaches 2 %. A Raspberry Pi Pico
+moves the slide through a 5 × 5 grid and back to the start.
+
+Once installed it runs on its own: it starts when the Pi is switched on, needs
+no keyboard or laptop, and keeps working without internet (emails wait until
+the connection is back).
 
 ```text
 contamination = Chlorella / (Arthrospira + Chlorella)
@@ -13,28 +16,29 @@ contamination = Chlorella / (Arthrospira + Chlorella)
 
 A slide with no cells reads 0 % with the status "no cells".
 
-Each pass visits the 25 grid stops, counts cells at each one, returns the stage
-to (0, 0), and then checks the total against the 2 % limit. Results are
-appended to `results/scan_log.csv`.
-
 ## Layout
 
 | Path | What it does |
 | --- | --- |
-| `bioscan/config.py` | All settings |
+| `bioscan.toml` | Settings, with their defaults |
+| `bioscan/service.py` | Runs unattended: self-check, retries, schedule, shutdown |
+| `bioscan/settings.py` | Reads the settings file |
 | `bioscan/camera.py` | USB webcam capture (OpenCV), or a video file instead |
-| `bioscan/detector.py` | Model inference and output decoding |
+| `bioscan/detector.py` | Model inference, output decoding, class names from the model file |
+| `bioscan/check_model.py` | Checks a model before you trust it |
 | `bioscan/counting.py` | Counts, contamination, status |
 | `bioscan/status.py` | The only status words the display may show |
-| `bioscan/stage.py` | Serial link to the Pico, grid path |
-| `bioscan/alerts.py` | Threshold check, email, dry run |
-| `bioscan/scanner.py` | Scan loop and CSV log |
+| `bioscan/stage.py` | Serial link to the Pico, grid path, saved stage position |
+| `bioscan/alerts.py` | Threshold check, email, alert queue, dry run |
+| `bioscan/scanner.py` | One scan pass and the results CSV |
 | `bioscan/display.py` | Page shown on the Pi's screen |
 | `bioscan/simulate.py` | Simulated Pico and synthetic sample video |
 | `bioscan/screen_test.py`, `bioscan/motor_test.py` | Practice runs |
 | `pico/main.py` | Pico stage firmware |
+| `deploy/` | systemd service, install/uninstall, Pico flashing, full-screen display |
+| `tools/export_model.py` | Converts YOLOv8 `best.pt` to `.tflite` (run on Colab or Linux) |
 | `analysis/analyze.py` | Model vs manual count analysis |
-| `models/` | Put `model.tflite` here |
+| `models/` | Drop the YOLOv8 `.tflite` file here (any name) |
 | `samples/sample_field.mp4` | Synthetic test video (not real cells) |
 | `tests/` | Tests; hardware mocks are in `tests/fakes.py` |
 
@@ -56,73 +60,156 @@ appended to `results/scan_log.csv`.
 Wiring (Pico GPIO to ULN2003 IN1–IN4): X axis GP2–GP5, Y axis GP6–GP9. Connect
 the motor supply's ground to a Pico GND pin. Don't power the motors from the Pico.
 
-## Setup
+## Install on the Pi
 
-### Raspberry Pi 4 (Raspberry Pi OS 64-bit, Bookworm or later)
-
-```bash
-sudo apt update && sudo apt install -y python3-venv v4l-utils
-cd bioscan
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-sudo usermod -aG dialout,video $USER   # then log out and back in
-v4l2-ctl --list-devices                # /dev/videoN -> camera index N
-```
-
-Copy the model to `models/model.tflite` and check its tensor shapes:
+Use Raspberry Pi OS (64-bit, with desktop), Bookworm or later. Copy the project
+to the Pi, for example to `~/bioscan`, then:
 
 ```bash
-python -m bioscan.detector models/model.tflite
+cd ~/bioscan
+cp /path/to/best_int8.tflite models/
+sudo deploy/install.sh
 ```
 
-### Pico (MicroPython)
+The installer:
 
-1. Hold BOOTSEL, plug in the Pico, and copy the MicroPython `.uf2` for the
-   Pico from micropython.org onto the `RPI-RP2` drive.
-2. Copy the firmware: `pip install mpremote && mpremote cp pico/main.py :main.py`
-   (or open it in Thonny and save it to the Pico as `main.py`).
-3. Move the stage by hand to the top-left grid cell **before** powering on. That
-   spot becomes (0, 0), and the firmware won't move outside 0–2000 steps on
-   either axis.
+- creates `.venv` and installs `requirements.txt`
+- copies `bioscan.toml` to `/etc/bioscan/bioscan.toml` (it keeps an existing one)
+- installs and starts the `bioscan` systemd service, which starts at boot and
+  restarts 5 s after any crash
+- sets the desktop to log in automatically, turns off screen blanking, and
+  opens the display full screen at login (skip this with `--no-kiosk`). This
+  uses the labwc desktop that current Raspberry Pi OS images use; on an older
+  Wayfire desktop, add `kiosk = /home/pi/bioscan/deploy/kiosk.sh` under
+  `[autostart]` in `~/.config/wayfire.ini` instead
 
-### Email
+Then flash the Pico (once):
 
-Set these environment variables. For Gmail, use an app password.
+1. Hold BOOTSEL, plug the Pico into the Pi, and copy the MicroPython `.uf2` for
+   the Pico from micropython.org onto the `RPI-RP2` drive.
+2. Run `deploy/flash_pico.sh`. It saves the firmware on the Pico as `main.py`,
+   so it runs at every power-up, and checks that the Pico answers.
+
+Before each power-on, put the stage on the top-left grid cell: that is where
+the Pico starts counting from.
+
+Useful commands:
 
 ```bash
-export BIOSCAN_SMTP_HOST=smtp.gmail.com
-export BIOSCAN_SMTP_PORT=587
-export BIOSCAN_SMTP_USER=you@gmail.com
-export BIOSCAN_SMTP_PASSWORD='app password'
-export BIOSCAN_EMAIL_TO=you@gmail.com,partner@example.com
+systemctl status bioscan              # is it running?
+sudo systemctl restart bioscan        # after changing settings
+sudo systemctl stop bioscan           # sends the stage home and turns the coils off
+journalctl -u bioscan -b              # warnings and errors since boot
+tail -f ~/bioscan/data/logs/bioscan.log
 ```
 
-If they aren't set, alerts still show on screen and in the CSV log.
+### Uninstall
 
-### Laptop (tests, practice runs, analysis)
+```bash
+sudo deploy/uninstall.sh              # removes the service and the full-screen display
+sudo deploy/uninstall.sh --purge      # also deletes /etc/bioscan and the data folder
+```
+
+## Adding the model
+
+Copy your YOLOv8 `.tflite` file into `models/`. That's all: any file name
+works, and a running scanner loads it within about 5 seconds. Replacing the
+file later works the same way. The display shows any problem, such as a file
+that isn't a `.tflite`, or a model whose classes aren't Arthrospira and
+Chlorella.
+
+- The classes are matched by the names stored in the file, so their order
+  doesn't matter.
+- Frames are letterboxed (scaled and padded with gray) the same way
+  Ultralytics does it, so cells keep the shape they had in training.
+- 8-bit and float models both work. The input size is read from the file.
+
+If you have `best.pt` rather than a `.tflite`, convert it first on Google
+Colab or a Linux computer. Ultralytics can't export TFLite on the Pi, or on a
+Mac with Python 3.13 or newer.
+
+```bash
+pip install ultralytics
+python tools/export_model.py best.pt --data data.yaml    # data.yaml from training
+```
+
+Then check it on the Pi with a photo of a real slide:
+
+```bash
+python -m bioscan.check_model --image slide.jpg     # saves data/model_check.jpg with the boxes drawn
+```
+
+## Settings
+
+All settings are in one file, `/etc/bioscan/bioscan.toml` on the Pi (the
+project's `bioscan.toml` lists every setting with its default). The main ones:
+
+| Setting | Default |
+| --- | --- |
+| `camera.index` | `0` (or a path such as `/dev/v4l/by-id/...`, which survives replugging) |
+| `alerts.threshold_percent` | `2.0` |
+| `email.smtp_host`, `username`, `password`, `to` | blank (email off until filled in) |
+| `scan.interval_minutes` | `5` |
+| `stage.serial_port` | `"auto"` |
+| `system.retry_seconds` | `5` |
+
+For Gmail use `smtp.gmail.com`, port 587 and an app password. The file is only
+readable by root and the scanner's user. Email settings can also come from the
+`BIOSCAN_SMTP_*` / `BIOSCAN_EMAIL_*` environment variables.
+
+A mistake in the file doesn't stop the scanner: that value falls back to its
+default and a warning appears in the start-up check on the display.
+
+## What it does on its own
+
+- **Start-up check.** On every start it checks the settings, model, webcam,
+  Pico, free disk space, data folder and email, and lists the results on the
+  display.
+- **Missing or unplugged hardware.** If the webcam, Pico or model isn't
+  there, a red banner on the display says so and it retries every
+  `retry_seconds`. Scanning starts by itself once everything is back. After the
+  Pico reconnects, the stage returns to the start.
+- **Power cuts.** The stage position is saved to the SD card after every
+  move. If the Pico restarts while the stage is stopped, the Pi tells it where
+  it is. If power was lost *during* a move, the position is unknown: the
+  display asks you to put the slide back at the start and press **Slide is at
+  start**, and the stage doesn't move until you do.
+- **Alerts without internet.** "Critical" stays on the display whatever
+  happens to email, and also after a restart. Emails that can't be sent are
+  saved in `data/alerts/outbox.json` and retried every minute, oldest first.
+  The display shows how many are waiting.
+- **Shutdown.** On `systemctl stop` or a normal shutdown it finishes the
+  current move, sends the stage home, turns the motor coils off and closes its
+  files. Pulling the power is handled by the power-cut recovery above.
+
+Files on the SD card (under `data/` in the project folder):
+
+| Path | Contents | Size limit |
+| --- | --- | --- |
+| `logs/bioscan.log` | log | 5 MB × 5 rotated files |
+| `results/scan_log_YYYY-MM.csv` | one row per pass | one file per month, 24 months kept |
+| `alerts/outbox.json` | unsent alert emails | 200 alerts |
+| `last_result.json`, `stage_position.json` | state kept across restarts | tiny |
+
+## Running by hand
+
+On a laptop, or on the Pi with the service stopped:
+
+```bash
+python -m bioscan                     # same as the service: reads bioscan.toml
+python -m bioscan --video samples/sample_field.mp4 --simulate-stage --stub --dry-run   # no hardware
+python -m bioscan --config my.toml --passes 3
+```
+
+The options (`--camera-index`, `--video`, `--stub`, `--no-stage`,
+`--simulate-stage`, `--dry-run`, `--passes`, `--repeat-delay`, ...) override the
+settings file. The display is at `http://127.0.0.1:5050`.
+
+For the tests, practice runs and analysis on a laptop:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-```
-
-## Running a scan
-
-```bash
-python -m bioscan                     # model, webcam 0 and Pico; runs until Ctrl-C
-python -m bioscan --camera-index 1    # another webcam (or BIOSCAN_CAMERA_INDEX=1)
-python -m bioscan --passes 3          # stop after 3 passes
-python -m bioscan --dry-run           # log alerts to results/dry_run_alerts.log, don't email
-python -m bioscan --no-stage          # no Pico; all 25 frames taken in place
-```
-
-The display is at `http://127.0.0.1:5050`. To show it full screen on the Pi:
-`chromium-browser --kiosk http://127.0.0.1:5050`.
-
-With no hardware at all (stub detections, sample video, simulated Pico):
-
-```bash
-python -m bioscan --video samples/sample_field.mp4 --simulate-stage --stub --dry-run
 ```
 
 ## Practice runs
@@ -135,7 +222,7 @@ log unless you add `--send-email`.
 
 ```bash
 python -m bioscan.screen_test                                   # sample video, stub detections
-python -m bioscan.screen_test --model models/model.tflite --video my_clip.mp4
+python -m bioscan.screen_test --model models/best_int8.tflite --video my_clip.mp4
 ```
 
 **Motor test.** Put an empty slide on the stage. The test checks that every
@@ -198,7 +285,12 @@ python -m pytest
 - The stage returns to (0, 0) in step counts, but the 28BYJ-48 gearbox has some
   backlash and there are no limit switches, so the physical position can be
   slightly off.
-- `GRID_PITCH_STEPS` in `config.py` (400) needs calibrating so one move equals
-  one grid square.
-- The decoder works out the model's output layout from its tensor shape. Check
-  this against your exported model.
+- `scan.grid_pitch_steps` (400) needs calibrating so one move equals one grid
+  square.
+- The model code was tested with simulated model files built the way
+  Ultralytics builds them, not with a real exported model. Run
+  `python -m bioscan.check_model --image slide.jpg` on the Pi with your model
+  and check the boxes by eye before trusting the counts.
+- Sending the byte Ctrl-C (0x03) to the Pico stops its firmware until it is
+  power-cycled. The Pi never sends it, but don't type Ctrl-C into a serial
+  terminal connected to the Pico unless you mean to.

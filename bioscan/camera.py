@@ -26,8 +26,11 @@ class WebcamSource:
                  backend=None, capture_factory=cv2.VideoCapture,
                  warmup_frames=config.CAMERA_WARMUP_FRAMES,
                  read_retries=config.CAMERA_READ_RETRIES):
-        self.index = config.CAMERA_INDEX if index is None else int(index)
-        if self.index < 0:
+        if index is None:
+            index = config.CAMERA_INDEX
+        # A device path (e.g. /dev/v4l/by-id/...) stays the same when the webcam is replugged.
+        self.index = index if isinstance(index, str) and not index.isdigit() else int(index)
+        if isinstance(self.index, int) and self.index < 0:
             raise ValueError(f"camera index must be >= 0, got {self.index}")
         self.width = width
         self.height = height
@@ -52,7 +55,7 @@ class WebcamSource:
         self._cap = cap
         for _ in range(self._warmup_frames):
             cap.read()
-        log.info("Opened webcam %d at %dx%d", self.index, self.width, self.height)
+        log.info("Opened webcam %s at %dx%d", self.index, self.width, self.height)
         return self
 
     def close(self):
@@ -148,11 +151,19 @@ class FrameGrabber:
 
     The display uses the newest frame for a smooth feed, and the scan loop
     calls fresh_frame() to get one taken after the stage stopped moving.
+
+    Given an `opener` (a function that returns an opened source), the grabber
+    reopens the camera every `retry_seconds` after it fails or is unplugged,
+    and reports the problem through `on_problem(message)`; `on_problem(None)`
+    means it is working again. Without an opener it stops at the first error.
     """
 
-    def __init__(self, source, on_frame=None):
+    def __init__(self, source=None, on_frame=None, opener=None, retry_seconds=5.0, on_problem=None):
         self._source = source
         self._on_frame = on_frame
+        self._opener = opener
+        self._retry_seconds = retry_seconds
+        self._on_problem = on_problem
         self._cond = threading.Condition()
         self._frame = None
         self._seq = 0
@@ -168,18 +179,58 @@ class FrameGrabber:
     def stop(self):
         self._stop.set()
         if self._thread is not None:
-            self._thread.join(timeout=2.0)
+            self._thread.join(timeout=5.0)
+        if self._opener is not None and self._source is not None:
+            self._source.close()      # the grabber opened it, so it closes it
+            self._source = None
+
+    @property
+    def healthy(self):
+        with self._cond:
+            return self._error is None and self._source is not None
+
+    def _fail(self, exc):
+        with self._cond:
+            first_time = self._error is None or str(self._error) != str(exc)
+            self._error = exc
+            self._cond.notify_all()
+        if first_time:
+            log.error("Camera problem: %s", exc)
+            if self._on_problem is not None:
+                self._on_problem(str(exc))
+
+    def _recovered(self):
+        with self._cond:
+            was_failing = self._error is not None
+            self._error = None
+        if was_failing:
+            log.info("Camera is working again")
+        if self._on_problem is not None:
+            self._on_problem(None)
 
     def _run(self):
         while not self._stop.is_set():
+            if self._source is None:
+                try:
+                    self._source = self._opener()
+                except Exception as exc:
+                    self._fail(exc)
+                    self._stop.wait(self._retry_seconds)
+                    continue
+                self._recovered()
             try:
                 frame = self._source.read()
             except Exception as exc:
-                log.error("Camera stopped: %s", exc)
-                with self._cond:
-                    self._error = exc
-                    self._cond.notify_all()
-                return
+                self._fail(exc)
+                if self._opener is None:
+                    return
+                try:
+                    self._source.close()
+                except Exception:
+                    pass
+                self._source = None
+                self._stop.wait(self._retry_seconds)
+                continue
             with self._cond:
                 self._frame = frame
                 self._seq += 1

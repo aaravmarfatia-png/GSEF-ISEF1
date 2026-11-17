@@ -34,5 +34,26 @@ def test_cli_camera_index_flag():
     assert args.camera_index == 2 and args.stub and args.no_stage
 
 
-def test_cli_missing_model_exits_cleanly(tmp_path):
-    assert cli.main(["--model", str(tmp_path / "nope.tflite"), "--no-stage"]) == 2
+def test_cli_missing_model_is_reported_not_fatal(tmp_path):
+    # Running unattended, a missing model must not stop the program: the
+    # start-up check reports it and the service keeps retrying.
+    from bioscan.service import Service
+    from bioscan.settings import Settings
+    from fakes import FakeVideoCapture
+    from bioscan.camera import WebcamSource
+
+    args = cli.build_parser().parse_args(["--model", str(tmp_path / "nope.tflite"), "--no-stage"])
+    settings = cli.apply_overrides(Settings(data_dir=str(tmp_path)), args)
+    service = Service(settings, start_display=False,
+                      camera_opener=lambda: WebcamSource(0, capture_factory=FakeVideoCapture).open())
+    checks = {c["name"]: c for c in service.self_check()}
+    assert not checks["Model"]["ok"] and "nope.tflite" in checks["Model"]["detail"]
+    assert "nope.tflite" in service.state.snapshot()["problems"]["model"]
+
+
+def test_confirm_home_button_route():
+    pressed = []
+    client = create_app(SharedState(), on_confirm_home=lambda: pressed.append(1)).test_client()
+    assert client.post("/stage/confirm-home").get_json() == {"ok": True}
+    assert pressed == [1]
+    assert create_app(SharedState()).test_client().post("/stage/confirm-home").status_code == 404

@@ -1,0 +1,55 @@
+# BioScan settings.
+#
+# The installer copies this file to /etc/bioscan/bioscan.toml, which is the one
+# the scanner reads. Edit that copy on the Pi (it holds your email password and
+# only the scanner's user can read it), then restart:
+#     sudo systemctl restart bioscan
+#
+# Every value below is the default. A bad value is replaced by its default and
+# shown as a warning on the display.
+
+[camera]
+index = 0               # 0 = /dev/video0. A path such as "/dev/v4l/by-id/usb-..." also works
+width = 640
+height = 480
+
+[model]
+path = "models/model.tflite"   # relative paths are inside the project folder
+use_stub = false               # true = fake detections for demos, never for real data
+confidence = 0.5
+
+[alerts]
+threshold_percent = 2.0        # alert when contamination is at or above this
+cooldown_minutes = 15          # minimum time between repeat alert emails
+sample_name = "Culture-A"
+dry_run = false                # true = log alerts instead of emailing them
+
+[email]
+enabled = true
+smtp_host = ""                 # e.g. "smtp.gmail.com"
+smtp_port = 587
+username = ""
+password = ""                  # for Gmail, an app password
+from = ""                      # blank = same as username
+to = []                        # e.g. ["you@example.com", "partner@example.com"]
+
+[scan]
+interval_minutes = 5           # time between the end of one pass and the start of the next
+settle_seconds = 0.3
+grid_pitch_steps = 400         # half-steps per grid cell; calibrate on your stage
+
+[stage]
+enabled = true
+serial_port = "auto"           # "auto" finds the Pico; or e.g. "/dev/ttyACM0"
+
+[system]
+data_dir = "data"              # logs, results and saved state go here
+retry_seconds = 5              # how often to retry a missing webcam or Pico
+min_free_disk_mb = 500         # warn on the display below this
+log_max_mb = 5                 # size of each log file before it rotates
+log_backups = 5                # rotated log files to keep
+keep_result_months = 24        # monthly result files to keep
+
+[display]
+host = "127.0.0.1"
+port = 5050

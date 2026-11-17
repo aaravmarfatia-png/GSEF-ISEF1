@@ -4,31 +4,47 @@ Drives two 28BYJ-48 steppers through ULN2003 boards. Commands arrive one per
 line over USB serial:
 
     PING            -> PONG
+    ID              -> ID <boot id>      (changes every time the Pico starts)
     POS             -> POS <x> <y>
     LIMITS          -> LIMITS <x_max> <y_max>
     HOME            -> OK 0 0            (current spot becomes the origin)
     MOVE <dx> <dy>  -> OK <x> <y>        (relative half-steps, X then Y)
                     -> ERR LIMIT         (would leave the travel range; nothing moves)
                     -> ERR PARSE
+    SETPOS <x> <y>  -> OK <x> <y>        (tell the Pico where it is after a restart; no motion)
+    RELEASE         -> OK <x> <y>        (turn all motor coils off)
     anything else   -> ERR UNKNOWN
 
 The position at power-on is (0, 0), so put the stage on the first grid cell
 (top-left) before powering up. Moves are checked against the limits before any
 motor turns.
 
-Copy this file to the Pico as main.py. On a normal computer it runs with a
+Save this file on the Pico as main.py so it runs at power-up
+(deploy/flash_pico.sh does this). On a normal computer it runs with a
 stand-in Pin class so it can be tested.
 """
+
+import random
 
 try:
     from machine import Pin
     import utime
 
+    ON_PICO = True
+
     def _sleep_ms(ms):
         utime.sleep_ms(int(ms))
 
+    def _ticks_ms():
+        return utime.ticks_ms()
+
+    def _ticks_diff(a, b):
+        return utime.ticks_diff(a, b)
+
 except ImportError:
     import time
+
+    ON_PICO = False
 
     class Pin:
         OUT = 1
@@ -45,6 +61,12 @@ except ImportError:
     def _sleep_ms(ms):
         time.sleep(ms / 1000.0)
 
+    def _ticks_ms():
+        return int(time.monotonic() * 1000)
+
+    def _ticks_diff(a, b):
+        return a - b
+
 
 # ULN2003 IN1..IN4
 X_PINS = (2, 3, 4, 5)
@@ -59,6 +81,9 @@ HALF_STEP = (
 X_MAX = 2000
 Y_MAX = 2000
 STEP_DELAY_MS = 2   # the 28BYJ-48 starts skipping steps at around 1.2 ms on 5 V
+
+# Lets the Pi tell a restarted Pico (position reset to 0, 0) from one that kept running.
+BOOT_ID = "%06x" % random.getrandbits(24)
 
 x_pins = [Pin(p, Pin.OUT) for p in X_PINS]
 y_pins = [Pin(p, Pin.OUT) for p in Y_PINS]
@@ -79,6 +104,11 @@ def _release(pins):
     # Turn the coils off between moves so the motors don't heat up.
     for pin in pins:
         pin.value(0)
+
+
+def release_all():
+    _release(x_pins)
+    _release(y_pins)
 
 
 def _step_axis(pins, phase, steps):
@@ -104,9 +134,17 @@ def move(dx, dy):
     x_pos += dx
     y_phase = _step_axis(y_pins, y_phase, dy)
     y_pos += dy
-    _release(x_pins)
-    _release(y_pins)
+    release_all()
     return True, x_pos, y_pos
+
+
+def _two_ints(parts):
+    if len(parts) != 3:
+        return None
+    try:
+        return int(parts[1]), int(parts[2])
+    except ValueError:
+        return None
 
 
 def handle(line):
@@ -118,6 +156,8 @@ def handle(line):
     if len(parts) == 1:
         if cmd == "PING":
             return "PONG"
+        if cmd == "ID":
+            return "ID " + BOOT_ID
         if cmd == "POS":
             return "POS %d %d" % (x_pos, y_pos)
         if cmd == "LIMITS":
@@ -126,35 +166,100 @@ def handle(line):
             x_pos = 0
             y_pos = 0
             return "OK 0 0"
+        if cmd == "RELEASE":
+            release_all()
+            return "OK %d %d" % (x_pos, y_pos)
     if cmd == "MOVE":
-        if len(parts) != 3:
+        values = _two_ints(parts)
+        if values is None:
             return "ERR PARSE"
-        try:
-            dx = int(parts[1])
-            dy = int(parts[2])
-        except ValueError:
-            return "ERR PARSE"
-        ok, x, y = move(dx, dy)
+        ok, x, y = move(*values)
         return "OK %d %d" % (x, y) if ok else "ERR LIMIT"
+    if cmd == "SETPOS":
+        values = _two_ints(parts)
+        if values is None:
+            return "ERR PARSE"
+        if not within_limits(*values):
+            return "ERR LIMIT"
+        x_pos, y_pos = values
+        return "OK %d %d" % (x_pos, y_pos)
     return "ERR UNKNOWN"
+
+
+class LineBuffer:
+    """Builds command lines one character at a time.
+
+    If the Pi disconnects halfway through a command, the leftover fragment is
+    thrown away after `stale_ms`, so it can't corrupt the next command after
+    the Pi reconnects.
+    """
+
+    def __init__(self, stale_ms=2000, max_len=64):
+        self.stale_ms = stale_ms
+        self.max_len = max_len
+        self._chars = []
+        self._last = 0
+
+    def feed(self, ch, now):
+        self.expire(now)
+        self._last = now
+        if ch in ("\n", "\r"):
+            line = "".join(self._chars)
+            self._chars = []
+            return line if line.strip() else None
+        if len(self._chars) < self.max_len:
+            self._chars.append(ch)
+        return None
+
+    def expire(self, now):
+        if self._chars and _ticks_diff(now, self._last) > self.stale_ms:
+            self._chars = []
+
+    @property
+    def pending(self):
+        return "".join(self._chars)
+
+
+def respond(line):
+    try:
+        reply = handle(line)
+    except Exception:
+        # A bad command must never stop the firmware.
+        reply = "ERR INTERNAL"
+    if reply is not None:
+        print(reply)
+
+
+def serve_forever():
+    """Runs on the Pico. Never returns, so the Pi can disconnect and reconnect at any time."""
+    import sys
+    import select
+
+    poller = select.poll()
+    poller.register(sys.stdin, select.POLLIN)
+    buffer = LineBuffer()
+    while True:
+        if poller.poll(500):
+            ch = sys.stdin.read(1)
+            line = buffer.feed(ch, _ticks_ms())
+            if line is not None:
+                respond(line)
+        else:
+            buffer.expire(_ticks_ms())
 
 
 def main():
     import sys
 
-    _release(x_pins)
-    _release(y_pins)
+    release_all()
+    if ON_PICO:
+        serve_forever()
+    # On a computer (tests), read lines until the input ends.
     while True:
         line = sys.stdin.readline()
         if line == "":
-            break   # end of input; only happens when testing on a computer
-        try:
-            reply = handle(line)
-        except Exception:
-            # A bad command must never stop the firmware.
-            reply = "ERR INTERNAL"
-        if reply is not None:
-            print(reply)
+            break
+        respond(line)
 
 
 if __name__ == "__main__":

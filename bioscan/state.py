@@ -12,6 +12,7 @@ class SharedState:
         self._jpeg = None
         self._data = {
             "status": status.IDLE,
+            "activity": status.IDLE,
             "model_mode": model_mode,
             "pass_number": 0,
             "stop_index": 0,
@@ -23,6 +24,11 @@ class SharedState:
             "last_pass": None,
             "last_alert": None,
             "message": "",
+            "problems": {},          # component -> message, e.g. {"camera": "unplugged"}
+            "checks": [],            # start-up self-check results
+            "queued_alerts": 0,
+            "stage_uncertain": False,
+            "next_scan": None,
             "updated": time.time(),
         }
 
@@ -34,7 +40,20 @@ class SharedState:
                 raise KeyError(f"unknown state field(s): {sorted(unknown)}")
             if "status" in fields:
                 fields["status"] = status.safe_status(fields["status"])
+            if "activity" in fields:
+                fields["activity"] = status.safe_activity(fields["activity"])
             self._data.update(fields)
+            self._data["updated"] = time.time()
+
+    def set_problem(self, component, message):
+        """Show (or with message=None, clear) a hardware problem on the display."""
+        with self._lock:
+            problems = dict(self._data["problems"])
+            if message:
+                problems[component] = message
+            else:
+                problems.pop(component, None)
+            self._data["problems"] = problems
             self._data["updated"] = time.time()
 
     def snapshot(self):

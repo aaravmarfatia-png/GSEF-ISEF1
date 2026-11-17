@@ -5,6 +5,7 @@ time; if it fails or isn't configured, that is logged and recorded but the
 scanner keeps running.
 """
 
+import json
 import logging
 import os
 import smtplib
@@ -44,6 +45,15 @@ class EmailSettings:
             sender=env.get(config.EMAIL_FROM_ENV, "").strip() or user,
             recipients=recipients,
         )
+
+    @classmethod
+    def from_settings(cls, s):
+        """Build from the settings file; None if email is turned off or not filled in."""
+        if not s.email_enabled or not s.smtp_host.strip() or not s.email_to:
+            return None
+        return cls(host=s.smtp_host.strip(), port=s.smtp_port, user=s.smtp_user.strip(),
+                   password=s.smtp_password, sender=s.email_from.strip() or s.smtp_user.strip(),
+                   recipients=tuple(s.email_to))
 
 
 class EmailNotifier:
@@ -86,6 +96,101 @@ class EmailNotifier:
             return False
         log.info("Sent alert email to %s", ", ".join(s.recipients))
         return True
+
+
+class AlertQueue:
+    """Alert emails that couldn't be sent yet, saved on the SD card.
+
+    The queue survives restarts and power cuts. It is capped at `max_items`;
+    if it ever fills up, the oldest alert is dropped (and logged) first.
+    """
+
+    def __init__(self, path, max_items=200):
+        self.path = path
+        self.max_items = max_items
+        self.items = self._load()
+
+    def _load(self):
+        try:
+            with open(self.path) as fh:
+                items = json.load(fh)
+            if not isinstance(items, list):
+                raise ValueError("not a list")
+            return [i for i in items if isinstance(i, dict) and "subject" in i and "body" in i]
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError) as exc:
+            # Keep the damaged file for a person to look at, and start a fresh queue.
+            log.error("Alert queue %s is unreadable (%s); starting an empty queue", self.path, exc)
+            try:
+                os.replace(self.path, self.path + ".damaged")
+            except OSError:
+                pass
+            return []
+
+    def _save(self):
+        os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(self.items, fh, indent=1)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, self.path)
+
+    def __len__(self):
+        return len(self.items)
+
+    def add(self, subject, body, created=None):
+        self.items.append({"subject": subject, "body": body, "created": created or time.time()})
+        while len(self.items) > self.max_items:
+            dropped = self.items.pop(0)
+            log.error("Alert queue is full; dropped the oldest alert: %s", dropped["subject"])
+        self._save()
+        log.warning("Alert email queued; %d waiting to send", len(self.items))
+
+    def flush(self, notifier):
+        """Try to send queued alerts, oldest first. Stops at the first failure. Returns how many were sent."""
+        sent = 0
+        while self.items:
+            item = self.items[0]
+            queued_at = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(item["created"]))
+            body = item["body"] + f"\n(This alert was raised at {queued_at} and sent late because email wasn't reachable.)\n"
+            if not notifier.send(item["subject"], body):
+                break
+            self.items.pop(0)
+            self._save()
+            sent += 1
+        if sent:
+            log.info("Sent %d queued alert email(s); %d still waiting", sent, len(self.items))
+        return sent
+
+
+class QueueingNotifier:
+    """Sends by email, and queues the alert for later if sending fails."""
+
+    def __init__(self, email, queue):
+        self.email = email
+        self.queue = queue
+
+    @property
+    def configured(self):
+        return self.email.settings is not None
+
+    def send(self, subject, body, attachment_jpeg=None):
+        if not self.configured:
+            # Retrying would never succeed; the alert is still on screen and in the scan log.
+            self.email.send(subject, body)
+            return False
+        # Send in order: if older alerts are still waiting, this one waits behind them.
+        if len(self.queue) == 0 and self.email.send(subject, body, attachment_jpeg):
+            return True
+        self.queue.add(subject, body)
+        return False
+
+    def retry(self):
+        if self.configured and len(self.queue):
+            return self.queue.flush(self.email)
+        return 0
 
 
 class DryRunNotifier:

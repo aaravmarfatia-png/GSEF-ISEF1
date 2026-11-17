@@ -2,8 +2,6 @@
 
 import importlib
 import pathlib
-import threading
-import time
 
 import cv2
 import pytest

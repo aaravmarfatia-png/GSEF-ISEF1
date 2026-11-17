@@ -96,7 +96,7 @@ class Scanner:
     def run_pass(self, pass_number):
         counts = CellCounts()
         start = self._clock()
-        self.state.update(status=status.SCANNING, pass_number=pass_number, stop_index=0,
+        self.state.update(activity=status.SCANNING, pass_number=pass_number, stop_index=0,
                           live_target=0, live_contaminant=0, live_ratio=0.0, message="")
         return_error = None
         skipped = 0
@@ -160,9 +160,11 @@ class Scanner:
     def _log(self, r):
         if not self.log_path:
             return
-        os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
-        write_header = not os.path.exists(self.log_path)
-        with open(self.log_path, "a", newline="") as fh:
+        # A "{month}" in the path starts a new file each month, so old months can be deleted.
+        path = self.log_path.replace("{month}", time.strftime("%Y-%m", time.localtime(r.consensus_time)))
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        write_header = not os.path.exists(path)
+        with open(path, "a", newline="") as fh:
             writer = csv.DictWriter(fh, fieldnames=LOG_FIELDS)
             if write_header:
                 writer.writeheader()

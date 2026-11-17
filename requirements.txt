@@ -1,6 +1,8 @@
-# Raspberry Pi 4 runtime (Raspberry Pi OS 64-bit, Python 3.11+)
+# Raspberry Pi 4 runtime (Raspberry Pi OS 64-bit, Bookworm or later)
 numpy>=1.26
 opencv-python-headless>=4.8   # USB webcam capture (cv2.VideoCapture) + image ops
 flask>=3.0                     # local display page
 pyserial>=3.5                  # USB serial link to the Pico
-ai-edge-litert>=1.0            # TFLite interpreter for model.tflite (Pi only; optional on a laptop)
+ai-edge-litert>=1.0            # TFLite interpreter for model.tflite
+mpremote>=1.22                 # copies the firmware onto the Pico (deploy/flash_pico.sh)
+tomli>=2.0; python_version < "3.11"   # reads bioscan.toml on older Python

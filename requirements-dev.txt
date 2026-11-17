@@ -3,6 +3,7 @@ numpy>=1.26
 opencv-python-headless>=4.8
 flask>=3.0
 pyserial>=3.5
+tomli>=2.0; python_version < "3.11"
 pytest>=8.0
 scipy>=1.11        # analysis statistics
 matplotlib>=3.8    # analysis charts
