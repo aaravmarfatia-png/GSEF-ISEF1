@@ -16,6 +16,22 @@ contamination = Chlorella / (Arthrospira + Chlorella)
 
 A slide with no cells reads 0 % with the status "no cells".
 
+## Visuals
+
+Poster-ready diagrams (300 dpi PNG for printing, plus vector PDF) are in
+`visuals/`. Regenerate them with `python visuals/make_visuals.py`. They show
+how the system works; they don't show measured results.
+
+**System architecture**: the hardware, the two models on the Pi 4, and where
+the results go.
+
+![BioScan system architecture](visuals/system_architecture.png)
+
+**From slide to alert**: the 25-field scan path, detection in each field, and
+how contamination becomes OKAY or CRITICAL.
+
+![From slide to alert](visuals/scan_to_alert.png)
+
 ## Layout
 
 | Path | What it does |
@@ -40,6 +56,7 @@ A slide with no cells reads 0 % with the status "no cells".
 | `analysis/analyze.py` | Model vs manual count analysis |
 | `models/` | Drop the YOLOv8 `.tflite` model(s) here (any name, subfolders OK) |
 | `samples/sample_field.mp4` | Synthetic test video (not real cells) |
+| `visuals/` | Poster diagrams and the script that draws them |
 | `tests/` | Tests; hardware mocks are in `tests/fakes.py` |
 
 ## Hardware
