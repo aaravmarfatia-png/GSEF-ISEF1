@@ -18,17 +18,41 @@ A slide with no cells reads 0 % with the status "no cells".
 
 ## Visuals
 
-Poster-ready diagrams (300 dpi PNG for printing, plus vector PDF) are in
-`visuals/`. Regenerate them with `python visuals/make_visuals.py`. They show
-how the system works; they don't show measured results.
+Poster-ready charts and diagrams (300 dpi PNG for printing, plus vector PDF)
+are in `visuals/`. The charts use only real project data.
 
-**System architecture**: the hardware, the two models on the Pi 4, and where
-the results go.
+**Spirulina training data.** Statistics of all 3,652 hand-labelled filaments
+in the 532-image Roboflow dataset. Filaments point in every direction and are
+a median of 12 times longer than they are wide, so an upright box around a
+typical filament is about 78 % background. That is why the Spirulina model uses
+rotated boxes.
+
+![Spirulina training data](visuals/spirulina_dataset.png)
+
+**Software validation.** The alert-threshold test (an alert on exactly the
+passes at or above 2 %, 8 of 8 correct) and the live-display smoothness test.
+Both ran on the real scanner code with a simulated stage and the synthetic
+sample video; repeat them on the Pi once the models are trained.
+
+![Software validation](visuals/system_validation.png)
+
+Regenerate the charts with:
+
+```bash
+python visuals/make_charts.py "models/Spirulina Detection"
+```
+
+Results charts (model vs. manual counts, accuracy, regression, Bland-Altman)
+come from `python -m analysis.analyze your_counts.csv` once real counts are
+recorded. Don't put the charts made from `analysis/sample_counts.csv` on a
+poster: that data is synthetic.
+
+### Diagrams
+
+How the system fits together, and how a scan becomes an alert
+(`python visuals/make_visuals.py`):
 
 ![BioScan system architecture](visuals/system_architecture.png)
-
-**From slide to alert**: the 25-field scan path, detection in each field, and
-how contamination becomes OKAY or CRITICAL.
 
 ![From slide to alert](visuals/scan_to_alert.png)
 
@@ -56,7 +80,7 @@ how contamination becomes OKAY or CRITICAL.
 | `analysis/analyze.py` | Model vs manual count analysis |
 | `models/` | Drop the YOLOv8 `.tflite` model(s) here (any name, subfolders OK) |
 | `samples/sample_field.mp4` | Synthetic test video (not real cells) |
-| `visuals/` | Poster diagrams and the script that draws them |
+| `visuals/` | Poster charts and diagrams, and the scripts that draw them |
 | `tests/` | Tests; hardware mocks are in `tests/fakes.py` |
 
 ## Hardware

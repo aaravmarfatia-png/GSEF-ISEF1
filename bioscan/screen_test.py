@@ -74,7 +74,7 @@ def _simulated_stage():
     return StageLink("simulated", serial_factory=lambda *a: SimulatedPicoSerial())
 
 
-def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_DIR):
+def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_DIR, return_gaps=False):
     """Run scans on the video for `seconds` and measure display updates."""
     state = SharedState(model_mode=getattr(detector, "mode", "model"))
     update_times = []
@@ -115,6 +115,8 @@ def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_D
     }
     # Smooth enough: at least 80 % of the target rate and no freeze longer than half a second.
     report["passed"] = fps >= 0.8 * target_fps and report["max_gap_ms"] <= 500
+    if return_gaps:
+        report["gaps"] = gaps
     return report
 
 
