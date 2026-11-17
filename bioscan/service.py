@@ -21,7 +21,7 @@ from . import status
 from .alerts import (AlertManager, AlertQueue, DryRunNotifier, EmailNotifier, EmailSettings,
                      QueueingNotifier)
 from .camera import CameraError, FrameGrabber, VideoFileSource, WebcamSource
-from .detector import ModelError, StubDetector, TFLiteDetector, find_model
+from .detector import ModelError, MultiModelDetector, StubDetector, TFLiteDetector, plan_models
 from .display import create_app
 from .scanner import LiveView, Scanner
 from .simulate import SimulatedPicoSerial
@@ -144,23 +144,29 @@ class Service:
     def _load_detector(self):
         if self.s.use_stub:
             return StubDetector()
-        path = find_model(self.s.path(self.s.model_path))
-        return TFLiteDetector(path, conf_threshold=self.s.conf_threshold)
+        detectors = [TFLiteDetector(path, conf_threshold=self.s.conf_threshold) for path in self._model_paths()]
+        if len(detectors) == 1:
+            return detectors[0]
+        return MultiModelDetector(detectors, cross_iou=self.s.cross_model_iou)
+
+    def _model_paths(self):
+        s = self.s
+        return plan_models(s.path(s.model_path),
+                           s.path(s.spirulina_path) if s.spirulina_path else "",
+                           s.path(s.chlorella_path) if s.chlorella_path else "")
 
     def _model_file(self):
-        """(path, mtime, size) of the model file that should be in use, or None if there isn't one."""
+        """((path, mtime, size), ...) for the model file(s) that should be in use, or None."""
         if self.s.use_stub:
             return None
         try:
-            path = find_model(self.s.path(self.s.model_path))
-            info = os.stat(path)
-            return path, info.st_mtime, info.st_size
+            return tuple((p, os.stat(p).st_mtime, os.stat(p).st_size) for p in self._model_paths())
         except (ModelError, OSError):
             return None
 
-    def _still_copying(self, model_file):
+    def _still_copying(self, model_files):
         # A file being copied keeps changing. (A finished copy may keep the original's older time.)
-        return time.time() - model_file[1] < MODEL_SETTLE_S
+        return any(time.time() - mtime < MODEL_SETTLE_S for _, mtime, _ in model_files)
 
     def _model_changed(self):
         """True once a new or replaced model file has finished copying in."""
@@ -180,7 +186,7 @@ class Service:
             return True
         file_now = self._model_file()
         if self.detector is not None:
-            log.info("New model file found; loading %s", file_now[0])
+            log.info("New model file found; loading %s", ", ".join(f[0] for f in file_now))
         elif file_now is not None and self._still_copying(file_now):
             self.state.set_problem("model", "Model: waiting for the file to finish copying")
             return False

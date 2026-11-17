@@ -33,7 +33,10 @@ class Settings:
     frame_width: int = config.FRAME_WIDTH
     frame_height: int = config.FRAME_HEIGHT
 
-    model_path: str = config.MODEL_PATH
+    model_path: str = "models"          # a folder (searched for .tflite files) or one file
+    spirulina_path: str = ""            # optional: name the two single-species models exactly
+    chlorella_path: str = ""
+    cross_model_iou: float = 0.5        # two models claiming one cell above this overlap: keep the surer one
     use_stub: bool = False
     conf_threshold: float = config.CONF_THRESHOLD
 
@@ -123,6 +126,9 @@ SCHEMA = {
     },
     "model": {
         "path": ("model_path", str, None),
+        "spirulina_path": ("spirulina_path", str, None),
+        "chlorella_path": ("chlorella_path", str, None),
+        "cross_model_iou": ("cross_model_iou", NUMBER, lambda v: 0 < v <= 1),
         "use_stub": ("use_stub", bool, None),
         "confidence": ("conf_threshold", NUMBER, lambda v: 0 < v < 1),
     },

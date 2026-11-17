@@ -23,7 +23,7 @@ def check_names(names):
     lowered = [str(n).lower() for n in names.values()]
     has_target = any(any(w in n for w in TARGET_WORDS) for n in lowered)
     has_contaminant = any(any(w in n for w in CONTAMINANT_WORDS) for n in lowered)
-    return has_target and has_contaminant
+    return has_target or has_contaminant      # one model per species is fine
 
 
 def main(argv=None):
@@ -38,9 +38,9 @@ def main(argv=None):
     model = YOLO(args.weights)
     print(f"Ultralytics {__version__}; classes: {model.names}")
     if not check_names(model.names):
-        print("These class names don't include Arthrospira (or Spirulina) and Chlorella. The scanner uses the "
-              "names to tell the two apart, so rename the classes in data.yaml and retrain, or check you "
-              "picked the right weights.")
+        print("These class names don't include Arthrospira (or Spirulina) or Chlorella. The scanner uses the "
+              "names to tell which species a model detects, so rename the classes in data.yaml and retrain, "
+              "or check you picked the right weights.")
         return 1
 
     try:

@@ -14,7 +14,12 @@ width = 640
 height = 480
 
 [model]
-path = "models/model.tflite"   # relative paths are inside the project folder
+# Drop the .tflite file(s) into this folder (subfolders are searched too): one
+# model that detects both species, or a Spirulina model plus a Chlorella model.
+path = "models"                # a folder or a single file; relative paths are inside the project
+spirulina_path = ""            # only needed if the scanner can't tell the models apart by themselves
+chlorella_path = ""
+cross_model_iou = 0.5          # when both models claim the same cell, keep the more confident one
 use_stub = false               # true = fake detections for demos, never for real data
 confidence = 0.5
 

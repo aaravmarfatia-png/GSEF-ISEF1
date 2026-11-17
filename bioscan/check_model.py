@@ -1,12 +1,13 @@
-"""Check a model before trusting its counts.
+"""Check the model(s) before trusting their counts.
 
-    python -m bioscan.check_model                       # the model in models/
-    python -m bioscan.check_model models/best_int8.tflite --image slide.jpg
+    python -m bioscan.check_model                       # whatever is in models/
+    python -m bioscan.check_model --image slide.jpg     # also try them on a real photo
 
-Prints what is inside the file (classes, input size, output layout), times a
-few runs, and with --image saves a copy of the picture with the detections
-drawn on it (green = Arthrospira, red = Chlorella) to data/model_check.jpg.
-Run it on the Pi, which has the TFLite runtime installed.
+Shows which model file(s) the scanner will use and which species each one
+detects, prints what is inside each file (classes, input size, output layout),
+times a few runs, and with --image saves a copy of the picture with the
+detections drawn on it (green = Arthrospira, red = Chlorella) to
+data/model_check.jpg. Run it on the Pi, which has the TFLite runtime.
 """
 
 import argparse
@@ -18,7 +19,8 @@ import cv2
 import numpy as np
 
 from . import config
-from .detector import ModelError, TFLiteDetector, annotate, class_mapping, find_model, read_metadata
+from .detector import (ModelError, MultiModelDetector, TFLiteDetector, annotate, model_classes, plan_models,
+                       read_metadata, SPECIES_NAMES)
 from .settings import load_settings
 
 
@@ -37,46 +39,45 @@ def _test_frame(image):
     return np.full((config.FRAME_HEIGHT, config.FRAME_WIDTH, 3), 200, np.uint8), "a blank frame"
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="python -m bioscan.check_model", description=__doc__.split("\n")[0])
-    p.add_argument("path", nargs="?", help="model file (default: the one in models/)")
-    p.add_argument("--image", help="a real micrograph to try the model on")
-    p.add_argument("--config", help="settings file")
-    args = p.parse_args(argv)
-    settings = load_settings(args.config)
-
-    try:
-        path = args.path or find_model(settings.path(settings.model_path))
-    except ModelError as exc:
-        print(f"FAIL  {exc}")
-        return 1
-    print(f"Model file: {path} ({os.path.getsize(path) / 1e6:.1f} MB)")
-
+def _describe_file(path):
     meta = read_metadata(path)
+    print(f"Model file: {path} ({os.path.getsize(path) / 1e6:.1f} MB)")
     if meta:
-        print(f"  made by: {meta.get('author', '?')} {meta.get('version', '')}, {meta.get('date', '')[:10]}")
+        print(f"  made by: {meta.get('author', '?')} {meta.get('version', '')}, {str(meta.get('date', ''))[:10]}")
         print(f"  task: {meta.get('task', '?')}, image size: {meta.get('imgsz', '?')}, "
               f"end-to-end: {meta.get('end2end', False)}")
         print(f"  classes: {meta.get('names')}")
     else:
         print("  no Ultralytics metadata in the file")
-
-    try:
-        _, warning = class_mapping(meta.get("names"))
-    except ModelError as exc:
-        print(f"FAIL  {exc}")
-        return 1
+    _, species, warning = model_classes(path, meta.get("names"))
+    print(f"  detects: {' and '.join(SPECIES_NAMES[s] for s in sorted(species))}")
     if warning:
         print(f"WARN  {warning}")
 
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m bioscan.check_model", description=__doc__.split("\n")[0])
+    p.add_argument("path", nargs="*", help="model file(s) (default: what the scanner would use)")
+    p.add_argument("--image", help="a real micrograph to try the model(s) on")
+    p.add_argument("--config", help="settings file")
+    args = p.parse_args(argv)
+    s = load_settings(args.config)
+
     try:
-        detector = TFLiteDetector(path, conf_threshold=settings.conf_threshold)
-    except (ModelError, ImportError) as exc:
+        paths = args.path or plan_models(s.path(s.model_path),
+                                         s.path(s.spirulina_path) if s.spirulina_path else "",
+                                         s.path(s.chlorella_path) if s.chlorella_path else "")
+        for path in paths:
+            _describe_file(path)
+        detectors = [TFLiteDetector(path, conf_threshold=s.conf_threshold) for path in paths]
+    except (ModelError, ImportError, OSError) as exc:
         print(f"FAIL  {exc}")
         return 1
-    print(f"OK    {detector.describe()}")
-    print(f"      input {detector._input['dtype'].__name__} {list(detector._input['shape'])}, "
-          f"output {detector._output['dtype'].__name__} {list(detector._output['shape'])}")
+    for d in detectors:
+        print(f"OK    {d.describe()}")
+        print(f"      input {d._input['dtype'].__name__} {list(d._input['shape'])}, "
+              f"output {d._output['dtype'].__name__} {list(d._output['shape'])}")
+    detector = detectors[0] if len(detectors) == 1 else MultiModelDetector(detectors, s.cross_model_iou)
 
     frame, source = _test_frame(args.image)
     times = []
@@ -86,16 +87,18 @@ def main(argv=None):
         detections = detector.detect(frame)
         times.append(time.perf_counter() - start)
     if detections is None:
-        print("FAIL  the model's output couldn't be decoded")
+        print("FAIL  a model's output couldn't be decoded")
         return 1
     target = sum(1 for d in detections if d.class_id == config.TARGET_CLASS_ID)
     contaminant = sum(1 for d in detections if d.class_id == config.CONTAMINANT_CLASS_ID)
-    print(f"OK    ran on {source}: {target} Arthrospira, {contaminant} Chlorella, "
-          f"{len(detections) - target - contaminant} other")
-    print(f"      {np.median(times) * 1000:.0f} ms per frame (median of 5); "
-          f"about {np.median(times) * 25:.0f} s of model time per 25-stop pass")
+    print(f"OK    ran on {source}: {target} Arthrospira, {contaminant} Chlorella")
+    if isinstance(detector, MultiModelDetector) and detector.conflicts:
+        print(f"      {detector.conflicts // 5} cell(s) per frame claimed by both models; the surer one was kept")
+    median = float(np.median(times))
+    print(f"      {median * 1000:.0f} ms per frame for {len(detectors)} model(s); "
+          f"about {median * 25:.0f} s of model time per 25-stop pass")
     if args.image:
-        out = os.path.join(settings.data_path, "model_check.jpg")
+        out = os.path.join(s.data_path, "model_check.jpg")
         os.makedirs(os.path.dirname(out), exist_ok=True)
         cv2.imwrite(out, annotate(frame, detections))
         print(f"      saved {out}; check the boxes by eye")

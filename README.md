@@ -36,9 +36,9 @@ A slide with no cells reads 0 % with the status "no cells".
 | `bioscan/screen_test.py`, `bioscan/motor_test.py` | Practice runs |
 | `pico/main.py` | Pico stage firmware |
 | `deploy/` | systemd service, install/uninstall, Pico flashing, full-screen display |
-| `tools/export_model.py` | Converts YOLOv8 `best.pt` to `.tflite` (run on Colab or Linux) |
+| `tools/train_model.py`, `tools/export_model.py` | Train a dataset / convert `best.pt` to `.tflite` (run on Colab or Linux) |
 | `analysis/analyze.py` | Model vs manual count analysis |
-| `models/` | Drop the YOLOv8 `.tflite` file here (any name) |
+| `models/` | Drop the YOLOv8 `.tflite` model(s) here (any name, subfolders OK) |
 | `samples/sample_field.mp4` | Synthetic test video (not real cells) |
 | `tests/` | Tests; hardware mocks are in `tests/fakes.py` |
 
@@ -110,30 +110,54 @@ sudo deploy/uninstall.sh              # removes the service and the full-screen 
 sudo deploy/uninstall.sh --purge      # also deletes /etc/bioscan and the data folder
 ```
 
-## Adding the model
+## Adding the models
 
-Copy your YOLOv8 `.tflite` file into `models/`. That's all: any file name
-works, and a running scanner loads it within about 5 seconds. Replacing the
-file later works the same way. The display shows any problem, such as a file
-that isn't a `.tflite`, or a model whose classes aren't Arthrospira and
-Chlorella.
+The scanner can use either one model that detects both species, or two
+single-species models: one for Spirulina (Arthrospira) and one for Chlorella.
+Copy the `.tflite` file(s) into `models/` (subfolders are fine, so you can
+drop in a whole export folder). A running scanner loads them within about 5
+seconds, and replacing a file later works the same way.
 
-- The classes are matched by the names stored in the file, so their order
-  doesn't matter.
+- Each model's class names, stored in the file by Ultralytics, tell the
+  scanner which species it detects. Keep the classes named "Spirulina" (or
+  "Arthrospira") and "Chlorella".
+- With two models, both run on every frame and their cells are added
+  together. If either model fails on a frame, the frame is skipped, because
+  counting only one species would make the contamination look wrong. If both
+  models claim the same cell, the more confident one is kept
+  (`model.cross_model_iou`).
+- Rotated-box (OBB) models, which suit long Spirulina filaments, and ordinary
+  box models both work. 8-bit and float both work, and the input size is read
+  from the file.
 - Frames are letterboxed (scaled and padded with gray) the same way
   Ultralytics does it, so cells keep the shape they had in training.
-- 8-bit and float models both work. The input size is read from the file.
 
-If you have `best.pt` rather than a `.tflite`, convert it first on Google
-Colab or a Linux computer. Ultralytics can't export TFLite on the Pi, or on a
-Mac with Python 3.13 or newer.
+The display says what's wrong if something is off: a training dataset instead
+of a model, only one of the two species, a `.pt` file, or classes that aren't
+either species.
+
+### Training a model from a Roboflow dataset
+
+A Roboflow export (images, labels and `data.yaml`) is training data, not a
+model. Train it on Google Colab with a GPU (or on Linux). Ultralytics can't
+export TFLite on the Pi, or on a Mac with Python 3.13 or newer.
 
 ```bash
 pip install ultralytics
-python tools/export_model.py best.pt --data data.yaml    # data.yaml from training
+python tools/train_model.py "Spirulina Detection/data.yaml"    # rotated boxes, picked from the labels
+python tools/train_model.py "Chlorella Detection/data.yaml"
 ```
 
-Then check it on the Pi with a photo of a real slide:
+Each run prints the `.tflite` file to copy into `models/`. If you already have
+trained weights (`best.pt`), use `python tools/export_model.py best.pt --data data.yaml`
+instead.
+
+Train on images like the ones the scanner will see: the same microscope,
+webcam and magnification. If the Chlorella model only ever saw Chlorella, it
+may mistake bits of Spirulina for Chlorella, so include images that have
+Spirulina in them (with only the Chlorella labelled) in its training set.
+
+Then check the models on the Pi with a photo of a real slide:
 
 ```bash
 python -m bioscan.check_model --image slide.jpg     # saves data/model_check.jpg with the boxes drawn

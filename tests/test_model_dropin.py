@@ -10,7 +10,6 @@ import zipfile
 import numpy as np
 import pytest
 
-from bioscan import detector as det
 from bioscan import service as svc
 from bioscan.detector import (OTHER_CLASS_ID, ModelError, TFLiteDetector, class_mapping, decode_output,
                               find_model, output_layout, read_metadata)
@@ -85,7 +84,7 @@ def test_find_model_by_any_name(tmp_path):
     with pytest.raises(ModelError, match="no model yet"):
         find_model(configured)
     (tmp_path / "best.pt").write_bytes(b"x")
-    with pytest.raises(ModelError, match="export_model.py best.pt"):
+    with pytest.raises(ModelError, match='export_model.py "best.pt"'):
         find_model(configured)
     fake_tflite(tmp_path / "best_float32.tflite")
     assert find_model(configured).endswith("best_float32.tflite")
