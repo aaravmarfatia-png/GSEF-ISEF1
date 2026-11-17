@@ -1,0 +1,6 @@
+# Raspberry Pi 4 runtime (Raspberry Pi OS 64-bit, Python 3.11+)
+numpy>=1.26
+opencv-python-headless>=4.8   # USB webcam capture (cv2.VideoCapture) + image ops
+flask>=3.0                     # local display page
+pyserial>=3.5                  # USB serial link to the Pico
+ai-edge-litert>=1.0            # TFLite interpreter for model.tflite (Pi only; optional on a laptop)
