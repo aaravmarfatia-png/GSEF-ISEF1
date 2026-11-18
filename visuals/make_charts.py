@@ -1,6 +1,9 @@
 """Poster charts drawn from real project data.
 
-    python visuals/make_charts.py "models/Spirulina Detection" training/chlorella
+    python visuals/make_charts.py training/spirulina training/chlorella
+
+Both folders are the de-duplicated training sets (tools/dedup_split.py and
+tools/prepare_chlorella.py), so each photo and its labels are counted once.
 
 1. training_data.png/.pdf: both species' training sets (photos, split, labelled
    cells). The Chlorella set is the one made by tools/prepare_chlorella.py.
@@ -100,11 +103,11 @@ def dataset_chart(folder):
     angle = np.array([f["angle"] for f in filaments])
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9.5))
-    fig.suptitle("Spirulina training data: 532 microscope images, "
+    fig.suptitle(f"Spirulina training data: {len(per_image)} microscope photos, "
                  f"{len(filaments):,} labelled filaments", x=0.04, ha="left", fontsize=18,
                  fontweight="bold", color=INK)
     size_text = ", ".join(f"{n} at {w}×{h}" for (w, h), n in sorted(sizes.items(), key=lambda kv: -kv[1]))
-    fig.text(0.04, 0.925, f"Roboflow export, rotated-box labels. Split: {splits['train']} training / "
+    fig.text(0.04, 0.925, f"Rotated-box labels, one copy of each photo. Split: {splits['train']} training / "
              f"{splits['valid']} validation / {splits['test']} test images. Image sizes: {size_text}.",
              fontsize=12, color=INK_2)
 
@@ -303,7 +306,8 @@ def training_data_chart(spirulina_folder, chlorella_folder):
 
 
 if __name__ == "__main__":
-    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "models", "Spirulina Detection")
+    # The de-duplicated training sets from tools/dedup_split.py and tools/prepare_chlorella.py
+    folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "training", "spirulina")
     chlorella = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "training", "chlorella")
     if os.path.isdir(chlorella):
         print("training data:", training_data_chart(folder, chlorella))

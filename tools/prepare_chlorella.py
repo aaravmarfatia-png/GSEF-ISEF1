@@ -76,8 +76,8 @@ def prepare(source, out, seed=0):
                 summary[split]["images"] += 1
                 summary[split]["cells"] += cells
     with open(os.path.join(out, "data.yaml"), "w") as fh:
-        fh.write(f'path: "{os.path.abspath(out)}"\n'
-                 "train: train/images\nval: valid/images\ntest: test/images\n"
+        # No path: line, so the folder can be zipped and moved; Ultralytics looks next to data.yaml.
+        fh.write("train: train/images\nval: valid/images\ntest: test/images\n"
                  "names:\n  0: Chlorella vulgaris\n")
     return summary
 

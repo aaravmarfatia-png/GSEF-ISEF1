@@ -28,16 +28,18 @@ file and run `python visuals/make_results_chart.py` if they change.
 
 ![Results compared with our design goals](visuals/results_summary.png)
 
-**Training data.** Both species: 1,160 photos (532 Spirulina, 628 Chlorella
-vulgaris), split 970 / 95 / 95 for training, validation and testing, with
-3,652 labelled Spirulina filaments and 5,991 labelled Chlorella cells.
+**Training data.** Both species: 960 distinct photos (332 Spirulina, 628
+Chlorella vulgaris), split 770 / 95 / 95 (80 / 10 / 10 %) for training,
+validation and testing, with 2,262 labelled Spirulina filaments and 5,991
+labelled Chlorella cells. Each photo is counted once and is in only one split
+(see "Leak-free training sets" below).
 
 ![Training data](visuals/training_data.png)
 
-**Spirulina training data.** Statistics of all 3,652 labelled filaments
-in the 532-image Roboflow dataset. Filaments point in every direction and are
+**Spirulina training data.** Statistics of all 2,262 labelled filaments
+in the 332 distinct Spirulina photos. Filaments point in every direction and are
 a median of 12 times longer than they are wide, so an upright box around a
-typical filament is about 78 % background. That is why the Spirulina model uses
+typical filament is about 77 % background. That is why the Spirulina model uses
 rotated boxes.
 
 ![Spirulina training data](visuals/spirulina_dataset.png)
@@ -52,8 +54,9 @@ sample video; repeat them on the Pi once the models are trained.
 Regenerate the charts with:
 
 ```bash
-python tools/prepare_chlorella.py "models/Chlorella vulgaris Detection" training/chlorella
-python visuals/make_charts.py "models/Spirulina Detection" training/chlorella
+python tools/dedup_split.py "path/to/Spirulina Detection" training/spirulina
+python tools/prepare_chlorella.py "path/to/Chlorella vulgaris Detection" training/chlorella
+python visuals/make_charts.py training/spirulina training/chlorella
 ```
 
 Results charts (model vs. manual counts, accuracy, regression, Bland-Altman)
@@ -197,12 +200,40 @@ A Roboflow export (images, labels and `data.yaml`) is training data, not a
 model. Train it on Google Colab with a GPU (or on Linux). Ultralytics can't
 export TFLite on the Pi, or on a Mac with Python 3.13 or newer.
 
+First build leak-free training sets on your computer (see below), then train
+them:
+
 ```bash
 pip install ultralytics
-python tools/train_model.py "Spirulina Detection/data.yaml"    # rotated boxes, picked from the labels
-python tools/prepare_chlorella.py "models/Chlorella vulgaris Detection" training/chlorella
-python tools/train_model.py training/chlorella/data.yaml       # ordinary boxes
+python tools/train_model.py training/spirulina/data.yaml    # rotated boxes, picked from the labels
+python tools/train_model.py training/chlorella/data.yaml    # ordinary boxes
 ```
+
+### Leak-free training sets
+
+A test score only means something if the test photos are new to the model.
+Two problems in the Roboflow exports would make test scores too high:
+
+- **Repeated photos.** The Spirulina export has 532 images but only 332
+  distinct photos (200 were uploaded twice), and Roboflow's random split put
+  copies of 18 of the 33 test photos into the training set.
+- **Masks and resized copies.** The "Vulgaris" export holds each Chlorella
+  photo twice (full size and a 640×640 copy), with the copies split
+  independently, plus 596 black-and-white segmentation masks labelled as if
+  they were photos. Don't train on it.
+
+Build the training sets with:
+
+```bash
+python tools/dedup_split.py "path/to/Spirulina Detection" training/spirulina
+python tools/prepare_chlorella.py "path/to/Chlorella vulgaris Detection" training/chlorella
+```
+
+`dedup_split.py` keeps one copy of each photo (grouped by the original file
+name Roboflow keeps in front of `_jpg.rf.<hash>`) and splits the photos
+80/10/10 with a fixed seed. Both scripts hard-link the photos, so no disk space
+is used, never change the source folder, and write a `data.yaml` without a
+`path:` line, so the `training/...` folders can be zipped and trained anywhere.
 
 The Chlorella photos come as `distinct/` and `clusters/` groups with box
 labels in `bbs/`, so `tools/prepare_chlorella.py` turns them into a training set
