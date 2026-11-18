@@ -13,7 +13,7 @@ folder). A running scanner loads them within about 5 seconds.
   (images, labels and `data.yaml`), the scanner will say so. Train it first on
   Google Colab or Linux with `python tools/train_model.py "<folder>/data.yaml"`,
   then copy the `.tflite` file it makes into this folder. Datasets here are
-  kept out of git and the submission zip.
+  kept out of git.
 - **Have a `.pt` file?** Convert it with `python tools/export_model.py best.pt --data data.yaml`.
 - **Several exports of one model** (for example `_float32` and `_int8`): the
   8-bit one is used.

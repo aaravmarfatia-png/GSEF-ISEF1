@@ -9,7 +9,7 @@ results/
 .env
 analysis_output/
 data/
-# Training datasets dropped into models/ stay out of git and the zip; the .tflite models go in.
+# Training datasets dropped into models/ stay out of git; the .tflite models go in.
 models/**/*
 !models/**/
 !models/**/*.tflite
