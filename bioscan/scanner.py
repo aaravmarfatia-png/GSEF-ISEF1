@@ -1,11 +1,3 @@
-"""The scan loop.
-
-One pass visits all 25 grid stops. At each stop the stage moves, settles, a
-fresh frame is taken and the detected cells are added to the totals. After
-the last stop the stage goes back to its start, the pass result is final,
-and the alert manager decides whether to send an email.
-"""
-
 import csv
 import logging
 import os
@@ -32,8 +24,6 @@ LOG_FIELDS = [
 
 
 class LiveView:
-    """Encodes webcam frames as JPEGs for the display, at most `fps` times a second."""
-
     def __init__(self, state, fps=config.STREAM_FPS, quality=config.JPEG_QUALITY, clock=time.monotonic):
         self._state = state
         self._period = 1.0 / fps
@@ -44,8 +34,6 @@ class LiveView:
 
     def on_frame(self, frame):
         now = self._clock()
-        # Allow frames a little early: a 15 fps camera never delivers exactly every
-        # 1/15 s, and a strict check would drop every other frame.
         if now - self._last < 0.75 * self._period:
             return
         self._last = now
@@ -70,12 +58,6 @@ class PassResult:
 
 
 class Scanner:
-    """Runs scan passes.
-
-    `frames` needs a fresh_frame() method and `detector` a detect(frame) method.
-    With stage=None every frame is taken in place (no Pico connected).
-    """
-
     def __init__(self, frames, detector, state, alerts, stage=None, stops=None, live=None,
                  settle_s=config.SETTLE_S,
                  log_path=os.path.join(config.RESULTS_DIR, config.SCAN_LOG_CSV),
@@ -111,7 +93,7 @@ class Scanner:
                 frame = self.frames.fresh_frame()
                 detections = self.detector.detect(frame)
                 if detections is None:
-                    skipped += 1    # undecodable model output; already logged by the detector
+                    skipped += 1
                 else:
                     counts.add(detections)
                     self._show_boxes(tuple(detections))
@@ -123,7 +105,6 @@ class Scanner:
                     live_ratio=counts.ratio,
                 )
         finally:
-            # Send the stage home even if the pass failed part-way through.
             if self.stage is not None:
                 return_error = self.stage.return_to_origin()
                 self.state.update(position=list(return_error))
@@ -160,7 +141,6 @@ class Scanner:
     def _log(self, r):
         if not self.log_path:
             return
-        # A "{month}" in the path starts a new file each month, so old months can be deleted.
         path = self.log_path.replace("{month}", time.strftime("%Y-%m", time.localtime(r.consensus_time)))
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         write_header = not os.path.exists(path)
@@ -186,7 +166,6 @@ class Scanner:
             })
 
     def run(self, passes=0, repeat_delay_s=5.0):
-        """Run `passes` passes, or keep going until stopped if passes is 0."""
         n = 0
         while not self.stop_event.is_set() and (passes == 0 or n < passes):
             n += 1

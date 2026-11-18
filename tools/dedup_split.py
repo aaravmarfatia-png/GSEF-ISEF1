@@ -1,25 +1,3 @@
-"""Re-split a Roboflow YOLO export so no photo is in both training and testing.
-
-    python tools/dedup_split.py ~/Downloads/"Spirulina Detection" training/spirulina
-
-Roboflow exports can contain the same photo several times (uploaded twice, or
-at two sizes), and its random split can put the copies in different splits.
-A model is then tested on photos it trained on, and its test scores come out
-too high. This script:
-
-- groups copies of the same photo by their original file name (Roboflow keeps
-  it in front of "_jpg.rf.<hash>"). With --pixels it also groups photos whose
-  fine detail matches above that correlation; check the right cutoff for your
-  photos first, because fields with the same lighting and background can look
-  alike in coarse comparisons
-- keeps one photo per group (the largest), with its labels
-- splits the groups 80/10/10 with a fixed seed
-- hard-links the images (no extra disk space) and never changes the source
-
-The data.yaml it writes has no `path:` line, so the folder can be zipped and
-moved (e.g. to Colab); Ultralytics finds the images next to data.yaml.
-"""
-
 import argparse
 import glob
 import os
@@ -35,13 +13,11 @@ SPLITS = ("train", "valid", "test")
 
 
 def original_name(path):
-    """'Image_937_jpg.rf.o5lV1KMO.jpg' -> 'Image_937' (Roboflow appends _jpg.rf.<hash>)."""
     name = os.path.basename(path)
     return re.sub(r"_(jpe?g|png|bmp)\.rf\.[^.]+\.\w+$", "", name, flags=re.IGNORECASE)
 
 
 def thumbnail(path):
-    """Fine-detail signature: lighting removed, so only the cells themselves are compared."""
     image = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if image is None:
         raise SystemExit(f"couldn't read {path}")
@@ -66,7 +42,6 @@ def read_names(data_yaml):
 
 
 def group_photos(items, threshold=None, use_names=True):
-    """Union-find over photos that share an original name (and, with a threshold, matching detail)."""
     parent = list(range(len(items)))
 
     def find(i):

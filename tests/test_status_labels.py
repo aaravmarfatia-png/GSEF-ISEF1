@@ -1,5 +1,3 @@
-"""Only approved status words ever reach the display."""
-
 import logging
 
 from bioscan import status
@@ -10,7 +8,6 @@ from bioscan.state import SharedState
 
 def test_only_approved_status_words_reach_the_display(caplog):
     assert {"okay", "critical"} <= status.APPROVED
-    # everything the counting code can produce is approved
     for counts in [(0, 0), (99, 1), (49, 1)]:
         assert status_for(*counts) in status.APPROVED
 

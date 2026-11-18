@@ -1,5 +1,3 @@
-"""Alerts are never lost: unsent emails are queued on disk and retried."""
-
 import json
 
 from bioscan.alerts import AlertManager, AlertQueue, EmailNotifier, EmailSettings, QueueingNotifier
@@ -13,8 +11,6 @@ SETTINGS = EmailSettings(host="smtp.example.com", port=587, user="pi@example.com
 
 
 class SwitchableEmail:
-    """An email sender whose network can be switched off and on."""
-
     def __init__(self, online=False):
         self.online = online
         self.settings = SETTINGS
@@ -31,7 +27,7 @@ def test_failed_send_is_queued_and_survives_a_restart(tmp_path):
     notifier = QueueingNotifier(SwitchableEmail(online=False), AlertQueue(path))
     assert notifier.send("alert 1", "body") is False
     assert len(notifier.queue) == 1
-    assert len(AlertQueue(path)) == 1                         # read back as after a reboot
+    assert len(AlertQueue(path)) == 1
     assert json.load(open(path))[0]["subject"] == "alert 1"
 
 
@@ -40,7 +36,7 @@ def test_retry_sends_oldest_first_and_empties_the_queue(tmp_path):
     notifier = QueueingNotifier(email, AlertQueue(str(tmp_path / "outbox.json")))
     notifier.send("first", "b1")
     notifier.send("second", "b2")
-    assert notifier.retry() == 0 and len(notifier.queue) == 2   # still offline
+    assert notifier.retry() == 0 and len(notifier.queue) == 2
     email.online = True
     assert notifier.retry() == 2
     assert [s for s, _ in email.sent] == ["first", "second"]
@@ -53,7 +49,7 @@ def test_new_alert_waits_behind_queued_ones(tmp_path):
     notifier = QueueingNotifier(email, AlertQueue(str(tmp_path / "outbox.json")))
     notifier.send("old", "b")
     email.online = True
-    assert notifier.send("new", "b") is False                # queued so the order is kept
+    assert notifier.send("new", "b") is False
     notifier.retry()
     assert [s for s, _ in email.sent] == ["old", "new"]
 

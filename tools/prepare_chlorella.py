@@ -1,21 +1,3 @@
-"""Turn the Chlorella photo set into a YOLO training set (train/valid/test + data.yaml).
-
-    python tools/prepare_chlorella.py "models/Chlorella vulgaris Detection" training/chlorella
-
-The source folder has `distinct/` and `clusters/` groups, each with `bbs/`
-(YOLO box labels), plus the full-size photos in `original_images/`. This
-script:
-
-- uses the full-size originals, not the 640x640 copies (those are squashed
-  from 4:3 to square, which distorts the cells; YOLO labels are fractions of
-  the image, so they fit the originals unchanged)
-- counts both label classes as Chlorella vulgaris (class 1 is also Chlorella)
-- splits each group 80/10/10 with a fixed seed, so the split is the same
-  every time and both groups appear in every split
-- hard-links the images instead of copying them (no extra disk space) and
-  never changes the source folder
-"""
-
 import argparse
 import os
 import random
@@ -36,7 +18,6 @@ def split_names(names, seed):
 
 
 def merged_labels(path):
-    """All boxes as class 0 (Chlorella vulgaris); returns the label text and the box count."""
     lines = []
     with open(path) as fh:
         for line in fh:
@@ -68,7 +49,7 @@ def prepare(source, out, seed=0):
                 image = os.path.join(image_dir, f"{name}.png")
                 if not os.path.exists(image):
                     raise SystemExit(f"missing original photo for label {group}/bbs/{name}.txt")
-                stem = f"{group}_{name}"     # distinct/1 and clusters/1 are different photos
+                stem = f"{group}_{name}"
                 link_or_copy(image, os.path.join(out, split, "images", f"{stem}.png"))
                 text, cells = merged_labels(os.path.join(label_dir, f"{name}.txt"))
                 with open(os.path.join(out, split, "labels", f"{stem}.txt"), "w") as fh:
@@ -76,7 +57,6 @@ def prepare(source, out, seed=0):
                 summary[split]["images"] += 1
                 summary[split]["cells"] += cells
     with open(os.path.join(out, "data.yaml"), "w") as fh:
-        # No path: line, so the folder can be zipped and moved; Ultralytics looks next to data.yaml.
         fh.write("train: train/images\nval: valid/images\ntest: test/images\n"
                  "names:\n  0: Chlorella vulgaris\n")
     return summary

@@ -1,11 +1,9 @@
-"""pico/main.py run under CPython with the Pin stand-in."""
-
 import io
 import sys
 
 import pytest
 
-from fakes import load_firmware
+from bioscan.simulate import load_firmware
 
 
 @pytest.fixture
@@ -59,9 +57,9 @@ def test_coils_released_after_move_and_phase_sequence(fw):
     fw.handle("MOVE 3 0")
     assert fw.x_phase == 3
     assert all(p.value() == 0 for p in fw.x_pins + fw.y_pins)
-    fw.handle("MOVE 7 0")             # phase 3 + 7 = 10 -> 2
+    fw.handle("MOVE 7 0")
     assert fw.x_phase == 2
-    fw.handle("MOVE -5 0")            # 2 - 5 = -3 -> 5 (wraps backwards)
+    fw.handle("MOVE -5 0")
     assert fw.x_phase == 5 and fw.x_pos == 5
 
 

@@ -1,10 +1,3 @@
-"""Culture-health page for the Pi's screen.
-
-Bound to 127.0.0.1 so it works without a network. Routes: / (page),
-/stats (JSON), /video_feed (MJPEG), and POST /stage/confirm-home for the
-"Slide is at start" button.
-"""
-
 import time
 
 from flask import Flask, Response, abort, jsonify

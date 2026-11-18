@@ -1,5 +1,3 @@
-"""tools/dedup_split.py: copies of a photo stay together, nothing leaks between splits."""
-
 import importlib.util
 import os
 import pathlib
@@ -14,7 +12,6 @@ spec.loader.exec_module(dedup)
 
 
 def photo(seed, size=(160, 120)):
-    """A structured stand-in for a micrograph: random 'cells' on a plain background."""
     rng = np.random.default_rng(seed)
     w, h = size
     img = np.full((h, w, 3), 200, np.uint8)
@@ -26,7 +23,6 @@ def photo(seed, size=(160, 120)):
 
 
 def make_export(root, n_photos=40, copies=2):
-    """A Roboflow-like export: each photo uploaded `copies` times, scattered over the splits."""
     splits = ["train", "valid", "test"]
     for s in splits:
         (root / s / "images").mkdir(parents=True)
@@ -67,7 +63,6 @@ def test_copies_are_merged_and_nothing_leaks(tmp_path):
 def test_pixel_grouping_is_opt_in(tmp_path):
     src = tmp_path / "src"
     make_export(src, n_photos=6, copies=1)
-    # a resized copy under a different name only merges when asked to compare pixels
     img = photo(0, size=(320, 240))
     cv2.imwrite(str(src / "test" / "images" / "renamed_png.rf.x.png"), img)
     (src / "test" / "labels" / "renamed_png.rf.x.txt").write_text("")

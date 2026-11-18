@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Installs BioScan so it starts by itself when the Pi powers on.
-#   sudo deploy/install.sh              service + full-screen display
-#   sudo deploy/install.sh --no-kiosk   service only
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
@@ -23,7 +20,6 @@ apt-get install -y -qq python3-venv v4l-utils curl
 sudo -u "$APP_USER" python3 -m venv "$APP_DIR/.venv"
 sudo -u "$APP_USER" "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 
-# Settings live outside the project so the email password never ends up in git.
 install -d -m 755 /etc/bioscan
 if [[ -f /etc/bioscan/bioscan.toml ]]; then
     echo "Keeping your existing /etc/bioscan/bioscan.toml"
@@ -42,8 +38,8 @@ systemctl restart bioscan.service
 
 if [[ $KIOSK == yes ]]; then
     if command -v raspi-config > /dev/null; then
-        raspi-config nonint do_boot_behaviour B4   # log in to the desktop automatically
-        raspi-config nonint do_blanking 1          # keep the screen on
+        raspi-config nonint do_boot_behaviour B4
+        raspi-config nonint do_blanking 1
     fi
     AUTOSTART="$APP_HOME/.config/labwc/autostart"
     LINE="\"$APP_DIR/deploy/kiosk.sh\" &"

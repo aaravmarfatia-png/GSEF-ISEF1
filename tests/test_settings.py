@@ -1,5 +1,3 @@
-"""Loading bioscan.toml: defaults, overrides, and mistakes that must not stop the Pi booting."""
-
 import pathlib
 
 import pytest

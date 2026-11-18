@@ -1,14 +1,3 @@
-"""Loads the settings file (bioscan.toml).
-
-The file is looked for in this order: the path given with --config, the
-BIOSCAN_CONFIG environment variable, /etc/bioscan/bioscan.toml, then
-bioscan.toml in the project folder. Anything missing uses the default.
-
-A mistake in the file never stops the scanner from starting: a bad value is
-replaced by its default and a warning is shown on the display, because a Pi
-with no keyboard that refuses to boot is worse than one running on defaults.
-"""
-
 import logging
 import os
 import pathlib
@@ -16,7 +5,7 @@ from dataclasses import dataclass, field
 
 try:
     import tomllib
-except ImportError:            # Python < 3.11
+except ImportError:
     import tomli as tomllib
 
 from . import config
@@ -29,14 +18,14 @@ SEARCH_PATHS = [pathlib.Path("/etc/bioscan/bioscan.toml"), ROOT / "bioscan.toml"
 
 @dataclass
 class Settings:
-    camera_index: object = config.CAMERA_INDEX      # int, or a device path like /dev/v4l/by-id/...
+    camera_index: object = config.CAMERA_INDEX
     frame_width: int = config.FRAME_WIDTH
     frame_height: int = config.FRAME_HEIGHT
 
-    model_path: str = "models"          # a folder (searched for .tflite files) or one file
-    spirulina_path: str = ""            # optional: name the two single-species models exactly
+    model_path: str = "models"
+    spirulina_path: str = ""
     chlorella_path: str = ""
-    cross_model_iou: float = 0.5        # two models claiming one cell above this overlap: keep the surer one
+    cross_model_iou: float = 0.5
     use_stub: bool = False
     conf_threshold: float = config.CONF_THRESHOLD
 
@@ -70,7 +59,7 @@ class Settings:
     display_host: str = config.DISPLAY_HOST
     display_port: int = config.DISPLAY_PORT
 
-    source: str = "defaults"        # which file the settings came from
+    source: str = "defaults"
     warnings: list = field(default_factory=list)
 
     @property
@@ -82,7 +71,6 @@ class Settings:
         return self.interval_minutes * 60
 
     def path(self, value):
-        """Resolve a relative path against the project folder, so it doesn't depend on the working directory."""
         p = pathlib.Path(value)
         return str(p if p.is_absolute() else ROOT / p)
 
@@ -117,7 +105,6 @@ def _email_list(v):
 
 NUMBER = (int, float)
 
-# section -> key -> (Settings field, accepted types, extra check or None)
 SCHEMA = {
     "camera": {
         "index": ("camera_index", (int, str), _camera),
@@ -170,7 +157,6 @@ SCHEMA = {
     },
 }
 
-# Email settings can also come from the environment, which wins over the file.
 ENV_OVERRIDES = {
     config.SMTP_HOST_ENV: ("smtp_host", str),
     config.SMTP_PORT_ENV: ("smtp_port", int),
@@ -193,7 +179,6 @@ def find_config(explicit=None, env=os.environ):
 
 
 def _type_ok(value, types):
-    # TOML booleans are Python bools, which also count as ints; don't let them through as numbers.
     if isinstance(value, bool) and bool not in (types if isinstance(types, tuple) else (types,)):
         return False
     return isinstance(value, types)

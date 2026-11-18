@@ -1,8 +1,3 @@
-"""Cell counts and contamination.
-
-contamination = Chlorella vulgaris / (Arthrospira platensis + Chlorella vulgaris)
-"""
-
 from dataclasses import dataclass
 
 from . import config, status
@@ -22,7 +17,6 @@ def is_critical(ratio, threshold=config.ALERT_THRESHOLD):
 
 
 def status_for(target, contaminant, threshold=config.ALERT_THRESHOLD):
-    # An empty slide gets its own status so it is never shown as a healthy culture.
     if target + contaminant == 0:
         return status.NO_CELLS
     if is_critical(contamination_ratio(target, contaminant), threshold):
@@ -34,7 +28,7 @@ def status_for(target, contaminant, threshold=config.ALERT_THRESHOLD):
 class CellCounts:
     target: int = 0
     contaminant: int = 0
-    other: int = 0      # unexpected class ids; should stay 0 with a two-class model
+    other: int = 0
 
     def add(self, detections):
         for d in detections:

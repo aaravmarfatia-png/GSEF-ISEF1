@@ -1,21 +1,3 @@
-"""Poster charts drawn from real project data.
-
-    python visuals/make_charts.py training/spirulina training/chlorella
-
-Both folders are the de-duplicated training sets (tools/dedup_split.py and
-tools/prepare_chlorella.py), so each photo and its labels are counted once.
-
-1. training_data.png/.pdf: both species' training sets (photos, split, labelled
-   cells). The Chlorella set is the one made by tools/prepare_chlorella.py.
-2. spirulina_dataset.png/.pdf: what the labelled Spirulina training set
-   looks like, and why the model uses rotated boxes.
-3. system_validation.png/.pdf: the alert-threshold test and the display
-   smoothness test, run on the real scanner code (simulated stage, sample video).
-
-Results charts (model vs. manual counts) come from analysis/analyze.py once
-real counts are recorded.
-"""
-
 import glob
 import os
 import sys
@@ -24,9 +6,9 @@ import cv2
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from PIL import Image  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -65,7 +47,6 @@ def save(fig, name):
 
 
 def read_dataset(folder):
-    """One row per labelled filament, plus labels-per-image counts, from a Roboflow OBB export."""
     filaments, per_image, sizes, splits = [], [], {}, {}
     for split in ("train", "valid", "test"):
         images = sorted(glob.glob(os.path.join(folder, split, "images", "*")))
@@ -214,7 +195,6 @@ def validation_chart():
 
 
 def split_counts(folder):
-    """{split: [labelled objects per image]} for a YOLO folder with train/valid/test."""
     out = {}
     for split in ("train", "valid", "test"):
         per_image = []
@@ -245,7 +225,6 @@ def training_data_chart(spirulina_folder, chlorella_folder):
              f"{100 * split_totals['test'] / all_images:.0f} %). Spirulina labelled with rotated boxes, Chlorella with boxes.",
              fontsize=12, color=INK_2)
 
-    # A: photos per species, by split (one hue, darker = more data)
     ax = axes[0]
     style(ax, "Photos per species", "Photos", "", "A")
     ax.grid(True, axis="x", color=GRID, linewidth=0.8)
@@ -269,7 +248,6 @@ def training_data_chart(spirulina_folder, chlorella_folder):
     ax.tick_params(axis="y", labelsize=12.5, colors=INK)
     ax.legend(loc="upper left", bbox_to_anchor=(0, -0.2), ncols=3, frameon=False, fontsize=11)
 
-    # B: labelled objects per photo for each species
     ax = axes[1]
     style(ax, "Labelled cells per photo", "Labelled cells (Spirulina: filaments) in the photo", "Photos", "B")
     per_photo = {name: np.concatenate([np.array(v) for v in counts.values()]) for name, counts, _, _ in species}
@@ -285,7 +263,6 @@ def training_data_chart(spirulina_folder, chlorella_folder):
     ax.text(0, -0.24, f"Photos with more than {top} are grouped at the right edge.", transform=ax.transAxes,
             fontsize=11, color=INK_2, va="top")
 
-    # C: total labelled objects
     ax = axes[2]
     style(ax, "Labelled objects", "", "Labelled objects", "C")
     objects = [int(per_photo[name].sum()) for name in names]
@@ -306,7 +283,6 @@ def training_data_chart(spirulina_folder, chlorella_folder):
 
 
 if __name__ == "__main__":
-    # The de-duplicated training sets from tools/dedup_split.py and tools/prepare_chlorella.py
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "training", "spirulina")
     chlorella = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "training", "chlorella")
     if os.path.isdir(chlorella):

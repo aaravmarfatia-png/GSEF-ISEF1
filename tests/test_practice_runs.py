@@ -1,5 +1,3 @@
-"""The screen and motor practice runs, with everything simulated."""
-
 import pytest
 
 from bioscan import motor_test, screen_test
@@ -70,7 +68,6 @@ def test_motor_test_refuses_to_start_away_from_origin():
 
 
 def test_motor_test_reports_a_position_error():
-    # A firmware that loses one step on every X move should show up as an error.
     fw = load_firmware()
     real_move = fw.move
 

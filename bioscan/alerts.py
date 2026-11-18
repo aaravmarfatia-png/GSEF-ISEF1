@@ -1,10 +1,3 @@
-"""Email alerts when contamination reaches the threshold.
-
-The on-screen alert works offline. Email needs a network connection at the
-time; if it fails or isn't configured, that is logged and recorded but the
-scanner keeps running.
-"""
-
 import json
 import logging
 import os
@@ -31,7 +24,6 @@ class EmailSettings:
 
     @classmethod
     def from_env(cls, env=os.environ):
-        """Read settings from the environment; None if host or recipients are missing."""
         host = env.get(config.SMTP_HOST_ENV, "").strip()
         recipients = tuple(a.strip() for a in env.get(config.EMAIL_TO_ENV, "").split(",") if a.strip())
         if not host or not recipients:
@@ -48,7 +40,6 @@ class EmailSettings:
 
     @classmethod
     def from_settings(cls, s):
-        """Build from the settings file; None if email is turned off or not filled in."""
         if not s.email_enabled or not s.smtp_host.strip() or not s.email_to:
             return None
         return cls(host=s.smtp_host.strip(), port=s.smtp_port, user=s.smtp_user.strip(),
@@ -63,7 +54,6 @@ class EmailNotifier:
         self._smtp_ssl = smtp_ssl_factory
 
     def send(self, subject, body, attachment_jpeg=None):
-        """Send one email and return whether it went through."""
         s = self.settings
         if s is None:
             log.warning("Email isn't set up (%s, %s), so the alert is only on screen",
@@ -78,7 +68,6 @@ class EmailNotifier:
         if attachment_jpeg:
             msg.add_attachment(attachment_jpeg, maintype="image", subtype="jpeg", filename="field.jpg")
 
-        # Port 465 uses TLS from the start; anything else upgrades with STARTTLS.
         try:
             context = ssl.create_default_context()
             if s.port == 465:
@@ -99,12 +88,6 @@ class EmailNotifier:
 
 
 class AlertQueue:
-    """Alert emails that couldn't be sent yet, saved on the SD card.
-
-    The queue survives restarts and power cuts. It is capped at `max_items`;
-    if it ever fills up, the oldest alert is dropped (and logged) first.
-    """
-
     def __init__(self, path, max_items=200):
         self.path = path
         self.max_items = max_items
@@ -120,7 +103,6 @@ class AlertQueue:
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as exc:
-            # Keep the damaged file for a person to look at, and start a fresh queue.
             log.error("Alert queue %s is unreadable (%s); starting an empty queue", self.path, exc)
             try:
                 os.replace(self.path, self.path + ".damaged")
@@ -149,7 +131,6 @@ class AlertQueue:
         log.warning("Alert email queued; %d waiting to send", len(self.items))
 
     def flush(self, notifier):
-        """Try to send queued alerts, oldest first. Stops at the first failure. Returns how many were sent."""
         sent = 0
         while self.items:
             item = self.items[0]
@@ -166,8 +147,6 @@ class AlertQueue:
 
 
 class QueueingNotifier:
-    """Sends by email, and queues the alert for later if sending fails."""
-
     def __init__(self, email, queue):
         self.email = email
         self.queue = queue
@@ -178,10 +157,8 @@ class QueueingNotifier:
 
     def send(self, subject, body, attachment_jpeg=None):
         if not self.configured:
-            # Retrying would never succeed; the alert is still on screen and in the scan log.
             self.email.send(subject, body)
             return False
-        # Send in order: if older alerts are still waiting, this one waits behind them.
         if len(self.queue) == 0 and self.email.send(subject, body, attachment_jpeg):
             return True
         self.queue.add(subject, body)
@@ -194,8 +171,6 @@ class QueueingNotifier:
 
 
 class DryRunNotifier:
-    """Writes alerts to a log file instead of emailing them, for practice runs."""
-
     def __init__(self, log_path=os.path.join(config.RESULTS_DIR, "dry_run_alerts.log")):
         self.log_path = log_path
         self.sent = []
@@ -207,7 +182,6 @@ class DryRunNotifier:
             os.makedirs(os.path.dirname(self.log_path) or ".", exist_ok=True)
             with open(self.log_path, "a") as fh:
                 fh.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')}\nSubject: {subject}\n{body}\n")
-        # Nothing was emailed, so the scan log should say so.
         return False
 
 
@@ -217,8 +191,8 @@ class AlertRecord:
     ratio: float
     target: int
     contaminant: int
-    consensus_time: float   # when the pass result became final
-    alert_time: float       # when the alert was generated, after the send attempt
+    consensus_time: float
+    alert_time: float
     emailed: bool
 
     @property
@@ -228,8 +202,6 @@ class AlertRecord:
 
 @dataclass
 class AlertManager:
-    """Alerts when a finished pass is at or above the threshold, at most once per cooldown."""
-
     notifier: object
     threshold: float = config.ALERT_THRESHOLD
     cooldown_s: float = config.ALERT_COOLDOWN_S

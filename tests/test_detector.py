@@ -1,5 +1,3 @@
-"""Output decoding (YOLOv8 + YOLOv5 layouts) and the TFLite wrapper (mocked interpreter)."""
-
 import numpy as np
 import pytest
 
@@ -8,13 +6,12 @@ from fakes import FakeInterpreter, blank_frame
 
 
 def v8_tensor(preds):
-    """preds: list of (cx, cy, w, h, score_target, score_contaminant) -> [1, 6, N]."""
     return np.array(preds, dtype=np.float32).T[np.newaxis, ...]
 
 
 def test_yolov8_layout_decodes_and_scales_to_frame():
-    raw = v8_tensor([(160, 160, 32, 32, 0.9, 0.1),     # target, centred
-                     (80, 80, 16, 16, 0.05, 0.8)])      # contaminant
+    raw = v8_tensor([(160, 160, 32, 32, 0.9, 0.1),
+                     (80, 80, 16, 16, 0.05, 0.8)])
     dets = decode_output(raw, None, orig_w=640, orig_h=480, input_size=320)
     assert sorted(d.class_id for d in dets) == [0, 1]
     target = next(d for d in dets if d.class_id == 0)
@@ -29,8 +26,8 @@ def test_yolov8_normalised_coordinates():
 
 
 def test_yolov5_layout_uses_objectness():
-    raw = np.array([[[100, 100, 20, 20, 0.9, 0.1, 0.9],     # 0.9*0.9 = 0.81 kept, contaminant
-                     [200, 200, 20, 20, 0.4, 0.9, 0.1]]],   # 0.4*0.9 = 0.36 dropped
+    raw = np.array([[[100, 100, 20, 20, 0.9, 0.1, 0.9],
+                     [200, 200, 20, 20, 0.4, 0.9, 0.1]]],
                    dtype=np.float32)
     dets = decode_output(raw, None, 320, 320, input_size=320)
     assert len(dets) == 1 and dets[0].class_id == 1
@@ -75,7 +72,7 @@ def test_tflite_detector_quantizes_input_and_decodes():
     assert interp.invocations == 1
     assert interp.last_input.shape == (1, 320, 320, 3)
     assert interp.last_input.dtype == np.int8
-    assert int(interp.last_input.max()) == 127            # white pixel -> top of int8 range
+    assert int(interp.last_input.max()) == 127
     assert [d.class_id for d in dets] == [1]
 
 

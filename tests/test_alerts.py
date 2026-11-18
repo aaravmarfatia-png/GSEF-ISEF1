@@ -1,5 +1,3 @@
-"""Email alerting at the 2 % limit (SMTP mocked)."""
-
 import smtplib
 
 import pytest
@@ -61,8 +59,8 @@ def test_send_failure_does_not_raise(exc):
 def test_alert_fires_exactly_at_two_percent():
     n = RecordingNotifier()
     mgr = AlertManager(n, clock=lambda: 100.5)
-    assert mgr.evaluate(1, 50, 1, 1 / 51, consensus_time=100.0) is None     # 1.96 %
-    rec = mgr.evaluate(2, 49, 1, 1 / 50, consensus_time=100.0)              # 2.00 %
+    assert mgr.evaluate(1, 50, 1, 1 / 51, consensus_time=100.0) is None
+    rec = mgr.evaluate(2, 49, 1, 1 / 50, consensus_time=100.0)
     assert rec is not None and rec.emailed and len(n.sent) == 1
     assert rec.latency_s == pytest.approx(0.5)
     assert "2.00%" in n.sent[0][0]

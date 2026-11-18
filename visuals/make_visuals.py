@@ -1,35 +1,23 @@
-"""Draws the two project visuals for the poster and README.
-
-    python visuals/make_visuals.py
-
-Writes 300 dpi PNGs (for printing) and vector PDFs into this folder:
-    system_architecture.png / .pdf
-    scan_to_alert.png / .pdf
-
-Both describe how the system works; neither shows measured results.
-"""
-
 import math
 import os
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle  # noqa: E402
+import matplotlib.pyplot as plt
+from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 INK, INK_2, MUTED = "#0b0b0b", "#52514e", "#898781"
 SURFACE, PANEL, GRID = "#fcfcfb", "#f4f3ef", "#e1e0d9"
-BLUE = "#2a78d6"            # hardware and system
-SPIRULINA = "#1baf7a"       # Arthrospira platensis
-CHLORELLA = "#eb6834"       # Chlorella vulgaris
+BLUE = "#2a78d6"
+SPIRULINA = "#1baf7a"
+CHLORELLA = "#eb6834"
 OKAY, CRITICAL = "#0ca30c", "#d03b3b"
 
 
 def tint(hex_color, amount):
-    """Mix a colour with white; amount 0 = white, 1 = the colour."""
     r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
     mix = [round(255 - (255 - c) * amount) for c in (r, g, b)]
     return "#%02x%02x%02x" % tuple(mix)
@@ -91,14 +79,11 @@ def save(fig, name):
     plt.close(fig)
 
 
-# Visual 1 -------------------------------------------------------------------
-
 def system_architecture():
     fig, ax = canvas("BioScan: how the system fits together",
                      "An offline edge-AI monitor that finds Chlorella vulgaris contamination "
                      "in Arthrospira platensis (Spirulina) cultures")
 
-    # Left column: optics and motion hardware
     box(ax, 0.45, 5.95, 3.3, 1.55, "USB webcam", ["on the microscope eyepiece", "640 × 480 frames"])
     box(ax, 0.45, 3.65, 3.3, 1.75, "Microscope + XY stage", ["hemocytometer slide", "~400× magnification",
                                                               "5 × 5 grid of fields"])
@@ -107,7 +92,6 @@ def system_architecture():
     box(ax, 4.25, 1.35, 2.15, 1.75, "Raspberry Pi Pico", ["MicroPython", "travel limits", "position memory"],
         title_size=12, body_size=10)
 
-    # Raspberry Pi 4 container with the software inside
     ax.add_patch(FancyBboxPatch((6.85, 1.2), 4.75, 6.45, boxstyle="round,pad=0,rounding_size=0.18",
                                 facecolor=tint(BLUE, 0.05), edgecolor=BLUE, linewidth=2.5, zorder=1))
     ax.text(9.225, 7.42, "Raspberry Pi 4  ·  runs fully offline", ha="center", va="center", fontsize=13.5,
@@ -131,14 +115,12 @@ def system_architecture():
     arrow(ax, (10.325, 4.75), (9.85, 4.4))
     arrow(ax, (9.225, 3.55), (9.225, 3.25))
 
-    # Right column: outputs
     box(ax, 12.15, 5.6, 3.4, 1.9, "Local display", ["live video with cell boxes", "culture health: OKAY / CRITICAL",
                                                     "hardware problems and self-check"])
     box(ax, 12.15, 3.2, 3.4, 1.9, "Email alert", ["sent when contamination ≥ 2 %", "queued on the SD card",
                                                   "if there is no internet"])
     box(ax, 12.15, 1.35, 3.4, 1.35, "SD card", ["rotating logs", "monthly results (CSV)"])
 
-    # Connections
     arrow(ax, (3.75, 6.72), (7.1, 6.72), "USB video", label_offset=(0, 0.1))
     arrow(ax, (2.1, 5.4), (2.1, 5.95), "image", label_offset=(0.62, -0.2), label_size=9.5)
     arrow(ax, (2.1, 3.1), (2.1, 3.65), "moves slide", label_offset=(0.8, -0.2), label_size=9.5)
@@ -159,8 +141,6 @@ def system_architecture():
     save(fig, "system_architecture")
 
 
-# Visual 2 -------------------------------------------------------------------
-
 def filament(ax, x0, y0, length, angle_deg, color, amp=0.06, turns=5, lw=3.2):
     a = math.radians(angle_deg)
     pts = []
@@ -171,7 +151,6 @@ def filament(ax, x0, y0, length, angle_deg, color, amp=0.06, turns=5, lw=3.2):
         pts.append((x0 + along * math.cos(a) - wave * math.sin(a), y0 + along * math.sin(a) + wave * math.cos(a)))
     xs, ys = zip(*pts)
     ax.plot(xs, ys, color=color, linewidth=lw, solid_capstyle="round", zorder=4)
-    # rotated box around it, as the OBB model reports
     half_w = amp + 0.07
     c, s = math.cos(a), math.sin(a)
     corners = [(x0 - 0.05 * c - (-half_w) * s, y0 - 0.05 * s + (-half_w) * c),
@@ -201,7 +180,6 @@ def scan_to_alert():
     fig, ax = canvas("From slide to alert",
                      "How one scan pass turns 25 microscope fields into a culture-health decision")
 
-    # Panel 1: serpentine survey of the hemocytometer grid
     panel(ax, 0.45, 4.75, 1, "Survey 25 fields")
     gx, gy, cell = 1.25, 2.15, 0.76
     for i in range(6):
@@ -232,7 +210,6 @@ def scan_to_alert():
     ax.text(2.9, 1.5, "Serpentine path; the stage returns to field 1 after each pass",
             ha="center", va="center", fontsize=10.5, color=INK_2)
 
-    # Panel 2: two models on one field
     panel(ax, 5.6, 4.85, 2, "Detect cells in each field")
     fx, fy, fw, fh = 5.95, 3.55, 4.15, 3.05
     ax.add_patch(Rectangle((fx, fy), fw, fh, facecolor="#fbfbf6", edgecolor=INK_2, linewidth=1.2, zorder=1))
@@ -251,7 +228,6 @@ def scan_to_alert():
     ax.text(5.95, 1.85, "Both run on every field. If either fails,\nthe field is skipped so the ratio stays fair.",
             fontsize=10.5, color=INK, va="center", linespacing=1.35)
 
-    # Panel 3: the decision
     panel(ax, 10.85, 4.7, 3, "Decide")
     ax.text(13.2, 6.2, "contamination  =", ha="right", va="center", fontsize=15, color=INK)
     ax.text(14.25, 6.45, "C", ha="center", va="center", fontsize=17, fontweight="bold", color=CHLORELLA)
@@ -262,7 +238,6 @@ def scan_to_alert():
     ax.text(13.2, 5.4, "A = Arthrospira cells, C = Chlorella cells, totalled over all 25 fields",
             ha="center", va="center", fontsize=9.5, color=INK_2)
 
-    # threshold scale 0 to 5 %
     sx, sw, sy = 11.3, 3.85, 4.45
     scale = sw / 5
     ax.add_patch(Rectangle((sx, sy), 2 * scale, 0.32, facecolor=tint(OKAY, 0.25), edgecolor="none"))
@@ -289,7 +264,6 @@ def scan_to_alert():
     ax.text(13.2, 1.55, "Example: 49 A + 1 C  →  1 ÷ 50 = 2.00 %  →  CRITICAL", ha="center", va="center",
             fontsize=10, color=INK, bbox=dict(boxstyle="round,pad=0.3", facecolor=SURFACE, edgecolor=GRID))
 
-    # Flow between panels
     arrow(ax, (5.2, 4.4), (5.6, 4.4), color=BLUE)
     arrow(ax, (10.45, 4.4), (10.85, 4.4), color=BLUE)
 

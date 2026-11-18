@@ -1,18 +1,3 @@
-"""Practice run for the display and alerts, using a video instead of the webcam.
-
-    python -m bioscan.screen_test                      # sample video, stub detections
-    python -m bioscan.screen_test --model models/model.tflite --video my_clip.mp4
-
-1. Smoothness: plays the video through the same frame grabber and display code
-   a real scan uses, with a scan running at the same time, and measures how
-   often the display image updates.
-2. Alert timing: runs passes with counts set just below, exactly at and above
-   2 %, and checks that an alert fires on exactly the passes at or above the
-   limit. Alerts go to the dry-run log unless --send-email is given.
-
-The stage is simulated, so no hardware is needed.
-"""
-
 import argparse
 import logging
 import os
@@ -35,22 +20,19 @@ log = logging.getLogger("bioscan.screen_test")
 
 DEFAULT_VIDEO = os.path.join("samples", "sample_field.mp4")
 
-# (Arthrospira, Chlorella) for each pass of the alert check.
 ALERT_CASES = [
-    (99, 1),     # 1.00 %
-    (50, 1),     # 1.96 %
-    (99, 2),     # 1.98 %
-    (49, 1),     # 2.00 %
-    (98, 2),     # 2.00 %
-    (147, 3),    # 2.00 %
-    (97, 3),     # 3.00 %
-    (0, 0),      # empty slide
+    (99, 1),
+    (50, 1),
+    (99, 2),
+    (49, 1),
+    (98, 2),
+    (147, 3),
+    (97, 3),
+    (0, 0),
 ]
 
 
 class FixedCountDetector:
-    """Ignores the image and reports a set number of cells, spread over the grid stops."""
-
     mode = "scripted"
 
     def __init__(self, stops):
@@ -75,7 +57,6 @@ def _simulated_stage():
 
 
 def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_DIR, return_gaps=False):
-    """Run scans on the video for `seconds` and measure display updates."""
     state = SharedState(model_mode=getattr(detector, "mode", "model"))
     update_times = []
     set_jpeg = state.set_jpeg
@@ -113,7 +94,6 @@ def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_D
         "p95_gap_ms": sorted(gaps)[int(0.95 * (len(gaps) - 1))] * 1000 if gaps else float("nan"),
         "max_gap_ms": max(gaps) * 1000 if gaps else float("nan"),
     }
-    # Smooth enough: at least 80 % of the target rate and no freeze longer than half a second.
     report["passed"] = fps >= 0.8 * target_fps and report["max_gap_ms"] <= 500
     if return_gaps:
         report["gaps"] = gaps
@@ -122,13 +102,11 @@ def check_smoothness(video, detector, seconds=10.0, results_dir=config.RESULTS_D
 
 def check_alerts(video, notifier, cases=ALERT_CASES, threshold=config.ALERT_THRESHOLD,
                  results_dir=config.RESULTS_DIR):
-    """Run one pass per case and compare when alerts fired with when they should have."""
     state = SharedState()
     source = VideoFileSource(video, realtime=False).open()
     grabber = FrameGrabber(source).start()
     stage = _simulated_stage()
     detector = FixedCountDetector(25)
-    # Cooldown off, so every pass at or above the limit should alert.
     alerts = AlertManager(notifier, threshold=threshold, cooldown_s=0)
     scanner = Scanner(grabber, detector, state, alerts, stage=stage, settle_s=0,
                       log_path=os.path.join(results_dir, "screen_test_alert_log.csv"))
@@ -177,7 +155,7 @@ def format_report(smooth, alerts, dry_run):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="python -m bioscan.screen_test", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(prog="python -m bioscan.screen_test", description="Practice run for the display and alerts, using a video instead of the webcam.")
     p.add_argument("--video", default=DEFAULT_VIDEO)
     p.add_argument("--model", help="run the real model during the smoothness check (default: stub)")
     p.add_argument("--seconds", type=float, default=10.0, help="length of the smoothness check")

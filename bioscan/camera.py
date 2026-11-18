@@ -1,5 +1,3 @@
-"""USB webcam capture with OpenCV."""
-
 import logging
 import sys
 import threading
@@ -17,7 +15,6 @@ class CameraError(RuntimeError):
 
 
 def default_backend():
-    # V4L2 is the most reliable backend for USB webcams on Raspberry Pi OS.
     return cv2.CAP_V4L2 if sys.platform.startswith("linux") else cv2.CAP_ANY
 
 
@@ -28,7 +25,6 @@ class WebcamSource:
                  read_retries=config.CAMERA_READ_RETRIES):
         if index is None:
             index = config.CAMERA_INDEX
-        # A device path (e.g. /dev/v4l/by-id/...) stays the same when the webcam is replugged.
         self.index = index if isinstance(index, str) and not index.isdigit() else int(index)
         if isinstance(self.index, int) and self.index < 0:
             raise ValueError(f"camera index must be >= 0, got {self.index}")
@@ -50,7 +46,6 @@ class WebcamSource:
             )
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
-        # A one-frame buffer means a frame read after a move was really taken after it.
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self._cap = cap
         for _ in range(self._warmup_frames):
@@ -84,11 +79,6 @@ class WebcamSource:
 
 
 class VideoFileSource:
-    """Plays a video file in place of the webcam, at the file's own frame rate.
-
-    With realtime=False frames come as fast as they can be decoded (for tests).
-    """
-
     def __init__(self, path, loop=True, realtime=True, clock=time.monotonic, sleep=time.sleep):
         self.path = str(path)
         self.loop = loop
@@ -142,22 +132,11 @@ class VideoFileSource:
             if delay > 0:
                 self._sleep(delay)
             else:
-                self._next_time = self._clock()   # fell behind; don't try to catch up in a burst
+                self._next_time = self._clock()
         return frame
 
 
 class FrameGrabber:
-    """Reads frames continuously in the background.
-
-    The display uses the newest frame for a smooth feed, and the scan loop
-    calls fresh_frame() to get one taken after the stage stopped moving.
-
-    Given an `opener` (a function that returns an opened source), the grabber
-    reopens the camera every `retry_seconds` after it fails or is unplugged,
-    and reports the problem through `on_problem(message)`; `on_problem(None)`
-    means it is working again. Without an opener it stops at the first error.
-    """
-
     def __init__(self, source=None, on_frame=None, opener=None, retry_seconds=5.0, on_problem=None):
         self._source = source
         self._on_frame = on_frame
@@ -181,7 +160,7 @@ class FrameGrabber:
         if self._thread is not None:
             self._thread.join(timeout=5.0)
         if self._opener is not None and self._source is not None:
-            self._source.close()      # the grabber opened it, so it closes it
+            self._source.close()
             self._source = None
 
     @property

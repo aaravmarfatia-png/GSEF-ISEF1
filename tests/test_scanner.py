@@ -1,5 +1,3 @@
-"""Full scan pass with every piece of hardware mocked."""
-
 import csv
 
 import pytest
@@ -11,8 +9,8 @@ from bioscan.stage import StageLink, serpentine_stops
 from bioscan.state import SharedState
 from fakes import FirmwareSerial, ScriptedDetector, StaticFrames, blank_frame
 
-T = Detection(10, 10, 30, 30, 0, 0.9)   # Arthrospira platensis
-C = Detection(50, 50, 70, 70, 1, 0.9)   # Chlorella vulgaris
+T = Detection(10, 10, 30, 30, 0, 0.9)
+C = Detection(50, 50, 70, 70, 1, 0.9)
 
 
 class RecordingNotifier:
@@ -39,7 +37,7 @@ def test_pass_visits_25_stops_and_returns_to_origin(tmp_path):
     scanner, ser, state, _ = build([[T] * 4], tmp_path)
     r = scanner.run_pass(1)
     moves = [s for s in ser.sent if s.startswith("MOVE")]
-    assert len(moves) == 24 + 1                 # 24 moves between stops + 1 return
+    assert len(moves) == 24 + 1
     assert scanner.frames.calls == 25
     assert r.return_error == (0, 0)
     assert ser.fw.x_pos == 0 and ser.fw.y_pos == 0
@@ -47,7 +45,6 @@ def test_pass_visits_25_stops_and_returns_to_origin(tmp_path):
 
 
 def test_pass_below_limit_is_okay_and_no_email(tmp_path):
-    # 25 stops x (4 target) + 1 contaminant on one stop => 1/101 = 0.99 %
     per_stop = [[T] * 4 + [C]] + [[T] * 4] * 24
     scanner, _, state, notifier = build(per_stop, tmp_path)
     r = scanner.run_pass(1)
@@ -56,7 +53,6 @@ def test_pass_below_limit_is_okay_and_no_email(tmp_path):
 
 
 def test_pass_at_limit_is_critical_and_emails_once(tmp_path):
-    # 49 target + 1 contaminant = exactly 2 %
     per_stop = [[T, T, C]] + [[T, T]] * 23 + [[T]]
     scanner, _, state, notifier = build(per_stop, tmp_path)
     r = scanner.run_pass(1)
@@ -80,7 +76,7 @@ def test_scan_log_written(tmp_path):
     rows = list(csv.DictReader(open(tmp_path / "scan_log.csv")))
     assert [r["pass"] for r in rows] == ["1", "2"]
     assert rows[0]["contamination_pct"] == "50.0000" and rows[0]["alert"] == "1"
-    assert rows[1]["alert"] == "0"                     # cooldown
+    assert rows[1]["alert"] == "0"
     assert rows[0]["return_error_x"] == "0"
 
 
@@ -116,7 +112,7 @@ def test_live_view_throttles_and_encodes_jpeg():
     live.on_frame(blank_frame())
     first = state.get_jpeg()
     assert first[:2] == b"\xff\xd8"
-    t[0] = 0.05                     # faster than 10 fps -> skipped
+    t[0] = 0.05
     live.on_frame(blank_frame(value=200))
     assert state.get_jpeg() is first
     t[0] = 0.2

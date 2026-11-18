@@ -1,19 +1,3 @@
-"""Practice run for the stage, with an empty slide on it.
-
-    python -m bioscan.motor_test                 # real Pico on /dev/ttyACM0
-    python -m bioscan.motor_test --simulate      # no hardware
-
-Before moving anything it checks that every grid stop is inside the Pico's
-travel limits, so the stage can't be driven into an edge. Then it visits all
-25 stops, comparing where the Pico says it is with where it should be, returns
-to the start, and reports the position error. Results go to
-results/motor_test.csv.
-
-The Pico counts steps; it can't see where the stage really is. A gear that
-slips or backlash won't show up here, so check by eye that the slide ends where
-it started.
-"""
-
 import argparse
 import csv
 import logging
@@ -27,12 +11,10 @@ from .stage import StageError, StageLink, serpentine_stops
 
 
 def plan_fits(stops, x_max, y_max):
-    """Return the stops that fall outside 0..x_max, 0..y_max (empty list = all fit)."""
     return [(x, y) for x, y in stops if not (0 <= x <= x_max and 0 <= y <= y_max)]
 
 
 def run_motor_test(stage, stops, settle_s=0.0, sleep=time.sleep):
-    """Visit every stop and return to the start. Returns a report dict; never moves outside the limits."""
     stage.ping()
     x_max, y_max = stage.limits()
     outside = plan_fits(stops, x_max, y_max)
@@ -64,7 +46,7 @@ def run_motor_test(stage, stops, settle_s=0.0, sleep=time.sleep):
         "rows": rows,
         "limits": (x_max, y_max),
         "final_position": final,
-        "return_error": final,           # the start is (0, 0), so the final position is the error
+        "return_error": final,
         "worst_stop_error": worst,
         "seconds": elapsed,
         "passed": final == (0, 0) and worst == 0 and len(rows) == len(stops),
@@ -90,7 +72,7 @@ def format_report(report, stops, pitch):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="python -m bioscan.motor_test", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(prog="python -m bioscan.motor_test", description="Practice run for the stage, with an empty slide on it.")
     p.add_argument("--simulate", action="store_true", help="use the simulated Pico")
     p.add_argument("--serial-port", default=config.SERIAL_PORT)
     p.add_argument("--pitch", type=int, default=config.GRID_PITCH_STEPS, help="steps between grid cells")

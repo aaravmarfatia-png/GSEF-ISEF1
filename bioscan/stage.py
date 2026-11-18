@@ -1,5 +1,3 @@
-"""Serial link to the Pico stage firmware (see pico/main.py for the commands)."""
-
 import glob
 import json
 import logging
@@ -16,7 +14,6 @@ class StageError(RuntimeError):
 
 
 def serpentine_stops(rows=config.GRID_ROWS, cols=config.GRID_COLS, pitch=config.GRID_PITCH_STEPS):
-    """Absolute (x, y) of every grid cell, alternating direction on each row."""
     stops = []
     for r in range(rows):
         columns = range(cols) if r % 2 == 0 else range(cols - 1, -1, -1)
@@ -26,11 +23,6 @@ def serpentine_stops(rows=config.GRID_ROWS, cols=config.GRID_COLS, pitch=config.
 
 
 def find_pico_port(setting="auto", globber=glob.glob):
-    """Turn the serial_port setting into a device path.
-
-    "auto" prefers the stable /dev/serial/by-id name, because /dev/ttyACM0 can
-    come back as /dev/ttyACM1 after the cable is unplugged and replugged.
-    """
     if setting != "auto":
         return setting
     for pattern in ("/dev/serial/by-id/*MicroPython*", "/dev/ttyACM*"):
@@ -47,13 +39,6 @@ def _open_serial(port, baud, timeout):
 
 
 class PositionStore:
-    """Keeps the last known stage position on the SD card.
-
-    The Pico forgets its position when it loses power, so after a power cut
-    the Pi uses this file to put it right. `moving` is true while a move is in
-    progress; if power is lost then, nobody knows where the stage stopped.
-    """
-
     def __init__(self, path):
         self.path = path
 
@@ -75,7 +60,7 @@ class PositionStore:
         with open(tmp, "w") as fh:
             json.dump({"boot_id": boot_id, "x": x, "y": y, "moving": moving}, fh)
             fh.flush()
-            os.fsync(fh.fileno())     # must survive a power cut
+            os.fsync(fh.fileno())
         os.replace(tmp, self.path)
 
 
@@ -101,7 +86,6 @@ class StageLink:
             pass
 
     def _command(self, line, expect, timeout=None):
-        """Send a command and return the words of the first reply starting with `expect`."""
         try:
             self._serial.reset_input_buffer()
             self._serial.write((line + "\n").encode("ascii"))
@@ -116,9 +100,8 @@ class StageLink:
                 words = reply.split()
                 if words[0] == expect:
                     return words
-                # Anything else (e.g. boot text) isn't a reply to this command.
                 log.debug("Ignoring serial line %r", reply)
-        except OSError as exc:     # includes serial.SerialException, e.g. cable unplugged
+        except OSError as exc:
             raise StageError(f"lost connection to the Pico: {exc}") from None
         raise StageError(f"no {expect} reply to {line!r} before timeout")
 
@@ -140,7 +123,6 @@ class StageLink:
         return self.boot_id
 
     def limits(self):
-        """The firmware's travel range as (x_max, y_max); the minimum is 0 on both axes."""
         return self._xy(self._command("LIMITS", "LIMITS", 2.0), "LIMITS")
 
     def query_position(self):
@@ -175,7 +157,6 @@ class StageLink:
         return self.move(x - cx, y - cy)
 
     def return_to_origin(self):
-        """Go back to (0, 0) and return the position the Pico reports."""
         self.move_to(0, 0)
         return self.query_position()
 
@@ -186,12 +167,6 @@ RECOVERY_UNCERTAIN = "uncertain"
 
 
 def recover_position(link, store):
-    """After (re)connecting, make sure the Pi and the Pico agree on where the stage is.
-
-    Returns "ok" if nothing needed fixing, "restored" if the Pico had restarted
-    and was told its last known position, or "uncertain" if the Pico restarted
-    during a move, so the position can't be known without a person checking.
-    """
     saved = store.load() if store is not None else None
     boot_id = link.identify()
     link.query_position()

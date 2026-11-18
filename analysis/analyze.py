@@ -1,27 +1,3 @@
-"""Compare the model's counts with two independent manual counts.
-
-    python -m analysis.analyze analysis/sample_counts.csv --out analysis_output
-
-Input: one row per slide (trial), with these columns:
-
-    trial, concentration_pct, run,
-    model_target, model_contaminant,
-    manual1_target, manual1_contaminant,
-    manual2_target, manual2_contaminant,
-    tp, fp, fn, tn,
-    consensus_time, alert_time, alert_triggered
-
-target = Arthrospira platensis, contaminant = Chlorella vulgaris.
-tp = contaminant cells the model labelled correctly, fp = target cells it
-labelled as contaminant, fn = contaminant cells it missed, tn = target cells it
-labelled correctly (from checking each model box against the manual count).
-consensus_time / alert_time are in seconds (e.g. from results/scan_log.csv);
-leave them blank when no alert was raised. alert_triggered is 1/0; if blank it
-is worked out from the model's contamination. Lines starting with # are ignored.
-
-Writes PNG charts plus summary.csv, per_trial.csv and per_concentration.csv.
-"""
-
 import argparse
 import csv
 import math
@@ -32,12 +8,12 @@ import sys
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from scipy import stats  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy import stats
 
 THRESHOLD_PCT = 2.0
-AGREEMENT_MARGIN_PCT = 0.1     # target: model within ±0.1 percentage points of the manual counts
+AGREEMENT_MARGIN_PCT = 0.1
 ACCURACY_TARGET = 0.90
 ALPHA = 0.05
 
@@ -49,7 +25,6 @@ REQUIRED = [
 OPTIONAL = ["run", "consensus_time", "alert_time", "alert_triggered"]
 INT_COLUMNS = REQUIRED[2:] + ["run", "alert_triggered"]
 
-# Chart colours (validated for colour-blind separation); shapes are a second cue.
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"
 INK, INK_2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 NAN = float("nan")
@@ -142,7 +117,6 @@ def by_concentration(trials):
 
 
 def false_alarm_rate(rows, threshold_pct=THRESHOLD_PCT):
-    """Share of runs below the limit (by the manual counts) where the model still alerted, in %."""
     below = [r for r in rows if r["manual_mean_pct"] < threshold_pct]
     false_alarms = sum(1 for r in below if r["alert"])
     return safe_div(100.0 * false_alarms, len(below)), false_alarms, len(below)
@@ -164,11 +138,10 @@ def regression(x, y):
 
 
 def paired_tests(model, manual):
-    """Paired t-test and Wilcoxon signed-rank test on the same slides."""
     diffs = np.asarray(model, float) - np.asarray(manual, float)
     result = {"n": len(diffs), "mean_diff": float(np.mean(diffs)), "t_p": NAN, "wilcoxon_p": NAN}
     if len(diffs) < 3 or np.all(diffs == diffs[0]):
-        return result     # not enough data, or no variation to test
+        return result
     result["t_p"] = float(stats.ttest_rel(model, manual).pvalue)
     if np.any(diffs != 0):
         result["wilcoxon_p"] = float(stats.wilcoxon(diffs).pvalue)
@@ -176,7 +149,6 @@ def paired_tests(model, manual):
 
 
 def equivalence_test(diffs, margin=AGREEMENT_MARGIN_PCT, alpha=ALPHA):
-    """Two one-sided t-tests (TOST): is the mean difference inside ±margin?"""
     diffs = np.asarray(diffs, float)
     n = len(diffs)
     if n < 3:
@@ -186,8 +158,8 @@ def equivalence_test(diffs, margin=AGREEMENT_MARGIN_PCT, alpha=ALPHA):
         inside = abs(np.mean(diffs)) < margin
         return {"p": 0.0 if inside else 1.0, "equivalent": bool(inside)}
     mean = np.mean(diffs)
-    p_lower = 1 - stats.t.cdf((mean + margin) / se, n - 1)   # H0: mean <= -margin
-    p_upper = stats.t.cdf((mean - margin) / se, n - 1)       # H0: mean >= +margin
+    p_lower = 1 - stats.t.cdf((mean + margin) / se, n - 1)
+    p_upper = stats.t.cdf((mean - margin) / se, n - 1)
     p = float(max(p_lower, p_upper))
     return {"p": p, "equivalent": p < alpha}
 
@@ -336,7 +308,6 @@ def write_csv(path, header, rows):
 
 
 def _legend_above(ax, ncols):
-    # A row between the title and the plot, so it never covers the data.
     ax.legend(frameon=False, fontsize=8, loc="lower left", bbox_to_anchor=(0, 1.0),
               ncols=ncols, labelcolor=INK_2, borderaxespad=0.3)
 
@@ -375,7 +346,6 @@ def chart_regression(a, out_dir):
     for ax, (name, x, y, reg) in zip(axes, panels):
         _style(ax, f"{name} counts", "Manual count (mean of 2 counters)", "Model count")
         smallest, largest = min(min(x), min(y)), max(max(x), max(y))
-        # Start at 0 unless every value is far from it, so the points aren't squeezed into a corner.
         lo = 0 if smallest < 0.5 * largest else smallest * 0.95
         hi = largest * 1.05 or 1
         ax.plot([lo, hi], [lo, hi], color=MUTED, linewidth=1.2, linestyle="--", label="Perfect agreement (y = x)")

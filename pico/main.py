@@ -1,29 +1,3 @@
-"""Stage controller firmware for the Raspberry Pi Pico (MicroPython).
-
-Drives two 28BYJ-48 steppers through ULN2003 boards. Commands arrive one per
-line over USB serial:
-
-    PING            -> PONG
-    ID              -> ID <boot id>      (changes every time the Pico starts)
-    POS             -> POS <x> <y>
-    LIMITS          -> LIMITS <x_max> <y_max>
-    HOME            -> OK 0 0            (current spot becomes the origin)
-    MOVE <dx> <dy>  -> OK <x> <y>        (relative half-steps, X then Y)
-                    -> ERR LIMIT         (would leave the travel range; nothing moves)
-                    -> ERR PARSE
-    SETPOS <x> <y>  -> OK <x> <y>        (tell the Pico where it is after a restart; no motion)
-    RELEASE         -> OK <x> <y>        (turn all motor coils off)
-    anything else   -> ERR UNKNOWN
-
-The position at power-on is (0, 0), so put the stage on the first grid cell
-(top-left) before powering up. Moves are checked against the limits before any
-motor turns.
-
-Save this file on the Pico as main.py so it runs at power-up
-(deploy/flash_pico.sh does this). On a normal computer it runs with a
-stand-in Pin class so it can be tested.
-"""
-
 import random
 
 try:
@@ -68,7 +42,6 @@ except ImportError:
         return a - b
 
 
-# ULN2003 IN1..IN4
 X_PINS = (2, 3, 4, 5)
 Y_PINS = (6, 7, 8, 9)
 
@@ -77,12 +50,10 @@ HALF_STEP = (
     (0, 0, 1, 0), (0, 0, 1, 1), (0, 0, 0, 1), (1, 0, 0, 1),
 )
 
-# The 5x5 grid at a 400-step pitch spans 0..1600 on each axis.
 X_MAX = 2000
 Y_MAX = 2000
-STEP_DELAY_MS = 2   # the 28BYJ-48 starts skipping steps at around 1.2 ms on 5 V
+STEP_DELAY_MS = 2
 
-# Lets the Pi tell a restarted Pico (position reset to 0, 0) from one that kept running.
 BOOT_ID = "%06x" % random.getrandbits(24)
 
 x_pins = [Pin(p, Pin.OUT) for p in X_PINS]
@@ -101,7 +72,6 @@ def _set_coils(pins, phase):
 
 
 def _release(pins):
-    # Turn the coils off between moves so the motors don't heat up.
     for pin in pins:
         pin.value(0)
 
@@ -187,13 +157,6 @@ def handle(line):
 
 
 class LineBuffer:
-    """Builds command lines one character at a time.
-
-    If the Pi disconnects halfway through a command, the leftover fragment is
-    thrown away after `stale_ms`, so it can't corrupt the next command after
-    the Pi reconnects.
-    """
-
     def __init__(self, stale_ms=2000, max_len=64):
         self.stale_ms = stale_ms
         self.max_len = max_len
@@ -224,14 +187,12 @@ def respond(line):
     try:
         reply = handle(line)
     except Exception:
-        # A bad command must never stop the firmware.
         reply = "ERR INTERNAL"
     if reply is not None:
         print(reply)
 
 
 def serve_forever():
-    """Runs on the Pico. Never returns, so the Pi can disconnect and reconnect at any time."""
     import sys
     import select
 
@@ -254,7 +215,6 @@ def main():
     release_all()
     if ON_PICO:
         serve_forever()
-    # On a computer (tests), read lines until the input ends.
     while True:
         line = sys.stdin.readline()
         if line == "":

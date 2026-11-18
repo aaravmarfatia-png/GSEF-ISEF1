@@ -1,5 +1,3 @@
-"""Phase 3 analysis script: formulas, divide-by-zero guards and outputs."""
-
 import csv
 import math
 import pathlib
@@ -26,7 +24,7 @@ def test_precision_recall_f1_formulas():
 def test_metrics_never_divide_by_zero():
     m = an.classification_metrics(tp=0, fp=0, fn=0, tn=0)
     assert all(math.isnan(v) for v in m.values())
-    m = an.classification_metrics(tp=0, fp=3, fn=0, tn=10)      # no Chlorella on the slide
+    m = an.classification_metrics(tp=0, fp=3, fn=0, tn=10)
     assert m["precision"] == 0 and math.isnan(m["recall"]) and math.isnan(m["f1"])
     assert an.contamination_pct(0, 0) == 0.0
 
@@ -34,9 +32,9 @@ def test_metrics_never_divide_by_zero():
 def test_false_alarm_rate_and_latency(tmp_path):
     path = tmp_path / "d.csv"
     path.write_text(HEADER
-                    + "A,1,1,99,1,99,1,99,1,1,0,0,99,,,0\n"            # 1 %, no alert
-                    + "B,1,2,97,3,99,1,99,1,1,2,0,97,100,100.5,1\n"     # manual 1 %, model alerted -> false alarm
-                    + "C,3,1,97,3,97,3,97,3,3,0,0,97,200,200.25,1\n")   # 3 %, correct alert
+                    + "A,1,1,99,1,99,1,99,1,1,0,0,99,,,0\n"
+                    + "B,1,2,97,3,99,1,99,1,1,2,0,97,100,100.5,1\n"
+                    + "C,3,1,97,3,97,3,97,3,3,0,0,97,200,200.25,1\n")
     a = an.analyze(an.read_trials(path))
     assert (a["false_alarms"], a["below"]) == (1, 2)
     assert a["far"] == pytest.approx(50.0)
@@ -47,15 +45,15 @@ def test_alert_worked_out_when_column_blank(tmp_path):
     path = tmp_path / "d.csv"
     path.write_text(HEADER + "A,2,1,49,1,49,1,49,1,1,0,0,49,,,\n")
     (row,) = an.per_trial(an.read_trials(path))
-    assert row["alert"] == 1                                       # exactly 2 % counts as an alert
+    assert row["alert"] == 1
 
 
 def test_regression_and_tests_on_perfect_agreement():
     reg = an.regression([1, 2, 3, 4], [2, 4, 6, 8])
     assert reg["slope"] == pytest.approx(2) and reg["r2"] == pytest.approx(1)
-    assert math.isnan(an.regression([5, 5, 5], [1, 2, 3])["r2"])   # no spread in x
+    assert math.isnan(an.regression([5, 5, 5], [1, 2, 3])["r2"])
     same = an.paired_tests([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])
-    assert math.isnan(same["t_p"])                                 # identical data: nothing to test
+    assert math.isnan(same["t_p"])
     assert an.equivalence_test([0.0, 0.0, 0.0])["equivalent"]
 
 

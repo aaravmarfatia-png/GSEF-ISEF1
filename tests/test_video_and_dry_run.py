@@ -1,5 +1,3 @@
-"""Video file in place of the webcam, dry-run alerts, and the new CLI flags."""
-
 import pytest
 
 from bioscan import __main__ as cli
@@ -18,7 +16,7 @@ def video(tmp_path_factory):
 def test_video_source_reads_and_loops(video):
     with VideoFileSource(video, realtime=False) as src:
         assert src.fps == pytest.approx(10)
-        frames = [src.read() for _ in range(25)]     # 10 frames in the file, so it loops
+        frames = [src.read() for _ in range(25)]
     assert frames[0].shape == (120, 160, 3)
 
 

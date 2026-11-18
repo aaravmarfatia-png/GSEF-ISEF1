@@ -1,22 +1,3 @@
-"""Runs the TFLite model(s) and turns their output into cell detections.
-
-Drop exported models into models/ (any file name, in subfolders too). Either
-one model that detects both species, or two single-species models: one for
-Arthrospira (Spirulina) and one for Chlorella. Each model's class names, which
-Ultralytics stores inside the .tflite file, say which species it detects. For
-a file without names, a folder or file name containing "spirulina" or
-"chlorella" is used instead.
-
-Output layouts read (C = number of classes):
-
-  YOLOv8 / YOLO11:          [1, 4 + C, N]      cx, cy, w, h, class scores
-  YOLOv8-OBB (rotated):     [1, 4 + C + 1, N]  cx, cy, w, h, class scores, angle
-  YOLOv5:                   [1, N, 5 + C]      cx, cy, w, h, objectness, class scores
-  end-to-end (NMS inside):  [1, N, 6]          x1, y1, x2, y2, score, class
-
-Check models with `python -m bioscan.check_model`.
-"""
-
 import ast
 import json
 import logging
@@ -34,7 +15,7 @@ from . import config
 
 log = logging.getLogger(__name__)
 
-OTHER_CLASS_ID = -1     # a class that is neither species (e.g. debris), not counted
+OTHER_CLASS_ID = -1
 TARGET = config.TARGET_CLASS_ID
 CONTAMINANT = config.CONTAMINANT_CLASS_ID
 
@@ -42,12 +23,12 @@ TARGET_WORDS = ("arthrospira", "spirulina", "platensis")
 CONTAMINANT_WORDS = ("chlorella", "vulgaris")
 SPECIES_NAMES = {TARGET: "Arthrospira", CONTAMINANT: "Chlorella"}
 
-LETTERBOX_GRAY = 114    # the padding colour Ultralytics trains and predicts with
+LETTERBOX_GRAY = 114
 SKIP_DIRS = {"images", "labels", "train", "valid", "val", "test", "__pycache__"}
 
 
 class ModelError(RuntimeError):
-    """A model file is missing, unreadable, or not one this scanner can use."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -58,11 +39,10 @@ class Detection:
     y2: int
     class_id: int
     confidence: float
-    polygon: Optional[tuple] = None     # 4 corner points for a rotated box
+    polygon: Optional[tuple] = None
 
 
 def read_metadata(path):
-    """Return the metadata Ultralytics appends to its .tflite files, or {} if there is none."""
     try:
         with zipfile.ZipFile(path) as zf:
             raw = zf.read(zf.namelist()[0]).decode("utf-8")
@@ -72,7 +52,7 @@ def read_metadata(path):
         meta = json.loads(raw)
     except ValueError:
         try:
-            meta = ast.literal_eval(raw)    # older exports wrote a Python dict
+            meta = ast.literal_eval(raw)
         except (ValueError, SyntaxError):
             return {}
     if not isinstance(meta, dict):
@@ -95,10 +75,6 @@ def species_of(text):
 
 
 def class_mapping(names):
-    """Map a two-species model's class ids to ours. Returns (mapping, warning or None).
-
-    Raises ModelError if the class names don't include both species.
-    """
     if not names:
         return ({0: TARGET, 1: CONTAMINANT},
                 "the model file has no class names, so class 0 is assumed to be Arthrospira "
@@ -117,11 +93,6 @@ def _other_warning(names, mapping):
 
 
 def model_classes(path, names, num_classes=None):
-    """Work out which species a model detects.
-
-    Returns (mapping, species covered, warning or None). Uses the class names
-    in the file, or for a file without names, the file and folder names.
-    """
     if names:
         mapping = {i: species_of(n) for i, n in names.items()}
         covered = {s for s in mapping.values() if s != OTHER_CLASS_ID}
@@ -142,7 +113,6 @@ def model_classes(path, names, num_classes=None):
 
 
 def output_layout(shape, num_classes, end2end=False, task="detect"):
-    """Work out the output layout from the tensor shape. Raises ModelError if it's unusable."""
     dims = [int(d) for d in shape]
     if len(dims) == 3 and dims[0] == 1:
         dims = dims[1:]
@@ -206,16 +176,7 @@ def decode_output(raw, out_quant, orig_w, orig_h,
                   conf_threshold=config.CONF_THRESHOLD,
                   iou_threshold=config.NMS_IOU_THRESHOLD,
                   layout=None, letterbox=None):
-    """Decode a raw YOLO output tensor into detections in frame pixels.
-
-    out_quant is the output's (scale, zero_point), or None for float output.
-    layout is one of output_layout()'s results, or None to work it out from
-    the shape. letterbox is (scale, pad_x, pad_y) when the frame was
-    letterboxed into the model input; otherwise it was stretched.
-    Raises ValueError for a tensor that doesn't fit.
-    """
     values = np.asarray(raw).astype(np.float32)
-    # TFLite reports a scale of 0 for tensors that aren't quantized.
     if out_quant is not None and out_quant[0] != 0:
         scale, zero_point = out_quant
         values = (values - float(zero_point)) * float(scale)
@@ -252,7 +213,6 @@ def decode_output(raw, out_quant, orig_w, orig_h,
     if angle is not None:
         angle = angle[keep]
 
-    # Ultralytics TFLite exports give boxes as fractions of the input size.
     if float(np.max(np.abs(boxes))) <= 1.5:
         boxes = boxes * float(input_size)
 
@@ -274,7 +234,7 @@ def decode_output(raw, out_quant, orig_w, orig_h,
     y2 = np.clip(cy + bh / 2, 0, orig_h)
 
     if layout == "end2end":
-        kept = np.arange(len(confidence))     # the model already removed overlaps
+        kept = np.arange(len(confidence))
     else:
         nms_boxes = [[float(x1[i]), float(y1[i]), float(x2[i] - x1[i]), float(y2[i] - y1[i])]
                      for i in range(len(confidence))]
@@ -284,14 +244,12 @@ def decode_output(raw, out_quant, orig_w, orig_h,
     for i in np.asarray(kept, dtype=int).reshape(-1):
         bx1, by1, bx2, by2 = (int(round(float(v[i]))) for v in (x1, y1, x2, y2))
         if bx2 <= bx1 or by2 <= by1:
-            continue    # box collapsed to nothing after clamping to the frame
+            continue
         detections.append(Detection(bx1, by1, bx2, by2, int(best_class[i]), float(confidence[i])))
     return detections
 
 
 def _rotated_detections(cx, cy, bw, bh, angle, confidence, best_class, w, h, conf_threshold, iou_threshold):
-    # Rotated boxes need rotated overlap removal; long diagonal filaments would
-    # otherwise suppress neighbours whose upright boxes overlap but cells don't.
     rects = [((float(cx[i]), float(cy[i])), (float(bw[i]), float(bh[i])), math.degrees(float(angle[i])))
              for i in range(len(confidence))]
     kept = cv2.dnn.NMSBoxesRotated(rects, confidence.tolist(), float(conf_threshold), float(iou_threshold))
@@ -323,7 +281,6 @@ def load_interpreter(model_path):
 
 
 def _prefer_int8(paths):
-    """Of several exports of the same model, the 8-bit one."""
     if len(paths) == 1:
         return paths[0]
     int8 = [p for p in paths if "int8" in os.path.basename(p).lower()
@@ -332,11 +289,6 @@ def _prefer_int8(paths):
 
 
 def find_model(configured_path):
-    """Return the single model file to use (one model that detects both species).
-
-    Uses `configured_path` if it exists. Otherwise looks in its folder for a
-    single .tflite file, so a model can be dropped in under any name.
-    """
     if os.path.isfile(configured_path):
         return configured_path
     folder = os.path.dirname(configured_path) or "."
@@ -355,7 +307,6 @@ def find_model(configured_path):
 
 
 def _walk(folder, max_depth=4):
-    """Files under `folder`, skipping training-image folders (a dataset can have thousands)."""
     base_depth = folder.rstrip(os.sep).count(os.sep)
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d.lower() not in SKIP_DIRS and not d.startswith("."))
@@ -382,12 +333,6 @@ def _explain_missing(folder, files, configured_path=None):
 
 
 def plan_models(model_path, spirulina_path="", chlorella_path=""):
-    """Decide which model file(s) to load. Returns a list of paths: one combined model, or two.
-
-    With spirulina_path and chlorella_path set, those are used. Otherwise
-    `model_path` is a file, or a folder searched for .tflite files.
-    Raises ModelError explaining what's missing or ambiguous.
-    """
     if spirulina_path or chlorella_path:
         if not (spirulina_path and chlorella_path):
             raise ModelError("set both model.spirulina_path and model.chlorella_path, or neither")
@@ -502,7 +447,6 @@ class TFLiteDetector:
     def preprocess(self, frame):
         h, w = frame.shape[:2]
         if self.letterbox:
-            # Shrink to fit and pad with gray, keeping the cells' shape (as Ultralytics does).
             scale = min(self.input_w / w, self.input_h / h)
             nw, nh = int(round(w * scale)), int(round(h * scale))
             pad_x, pad_y = (self.input_w - nw) // 2, (self.input_h - nh) // 2
@@ -533,8 +477,6 @@ class TFLiteDetector:
                                   layout=self.layout,
                                   letterbox=self._letterbox_params if self.letterbox else None)
         except (ValueError, IndexError, TypeError, cv2.error) as exc:
-            # One bad output tensor shouldn't stop a scan. Returning None tells
-            # the scanner to leave this frame out of the counts.
             log.error("Skipping frame: couldn't decode output of %s (%s)", os.path.basename(self.path), exc)
             return None
         return [Detection(d.x1, d.y1, d.x2, d.y2, self.class_map.get(d.class_id, OTHER_CLASS_ID),
@@ -551,14 +493,6 @@ def _iou(a, b):
 
 
 class MultiModelDetector:
-    """Runs a Spirulina model and a Chlorella model on each frame and combines the cells.
-
-    If either model fails on a frame, the whole frame is skipped: counting only
-    one species would make the contamination look higher or lower than it is.
-    When the two models claim the same cell (boxes overlapping more than
-    `cross_iou`), only the more confident answer is kept.
-    """
-
     mode = "model"
 
     def __init__(self, detectors, cross_iou=0.5):
@@ -599,11 +533,6 @@ class MultiModelDetector:
 
 
 class StubDetector:
-    """Makes up repeatable detections so the system can be demoed without a model.
-
-    The display shows "STUB MODEL" while this is in use.
-    """
-
     mode = "stub"
     path = None
 

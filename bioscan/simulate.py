@@ -1,9 +1,3 @@
-"""Stand-ins for hardware, so the system can run with nothing plugged in.
-
-- SimulatedPicoSerial: a serial port whose other end is the real pico/main.py code
-- make_sample_video(): writes a synthetic microscope video (not real cells)
-"""
-
 import importlib.util
 import math
 import pathlib
@@ -16,7 +10,6 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def load_firmware():
-    """Import a fresh copy of pico/main.py with the step delay turned off."""
     spec = importlib.util.spec_from_file_location("pico_firmware", ROOT / "pico" / "main.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -58,10 +51,6 @@ class SimulatedPicoSerial:
 
 
 def make_sample_video(path, seconds=10, fps=15, size=(640, 480), seed=1):
-    """Write a synthetic field of view: green spiral filaments and small round cells.
-
-    This is only for testing the software. It is not real microscope footage.
-    """
     rng = random.Random(seed)
     w, h = size
     filaments = [(rng.uniform(0, w), rng.uniform(0, h), rng.uniform(0, math.pi), rng.randint(60, 140))
@@ -73,7 +62,7 @@ def make_sample_video(path, seconds=10, fps=15, size=(640, 480), seed=1):
     try:
         for n in range(int(seconds * fps)):
             frame = np.full((h, w, 3), (205, 215, 210), dtype=np.uint8)
-            drift = n * 1.5     # slow drift so consecutive frames differ
+            drift = n * 1.5
             for x0, y0, angle, length in filaments:
                 pts = []
                 for t in range(0, length, 3):

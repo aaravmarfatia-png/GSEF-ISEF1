@@ -1,12 +1,3 @@
-"""Manual vs. automated counts on the held-out test photos.
-
-    python visuals/make_model_charts.py
-
-Reads results/model_eval_counts.csv and results/model_eval_summary.json
-(written by training/evaluate.py) and draws manual_vs_model.png/.pdf. Every
-point is a real test photo the model never trained on.
-"""
-
 import csv
 import json
 import os
@@ -16,7 +7,7 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from make_charts import AQUA, GRID, HERE, INK, INK_2, ORANGE, ROOT, SURFACE, plt  # noqa: E402
+from make_charts import AQUA, GRID, HERE, INK, INK_2, ORANGE, ROOT, SURFACE, plt
 
 RESULTS = os.path.join(ROOT, "results")
 COLORS = {"Spirulina": AQUA, "Chlorella vulgaris": ORANGE}

@@ -1,5 +1,3 @@
-"""Local display routes and CLI wiring."""
-
 import pytest
 
 from bioscan import __main__ as cli
@@ -35,8 +33,6 @@ def test_cli_camera_index_flag():
 
 
 def test_cli_missing_model_is_reported_not_fatal(tmp_path):
-    # Running unattended, a missing model must not stop the program: the
-    # start-up check reports it and the service keeps retrying.
     from bioscan.service import Service
     from bioscan.settings import Settings
     from fakes import FakeVideoCapture

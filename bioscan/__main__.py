@@ -1,10 +1,3 @@
-"""Entry point: python -m bioscan
-
-With no arguments it reads bioscan.toml and runs unattended (this is what the
-systemd service starts). The options below override the file for practice
-runs and testing.
-"""
-
 import argparse
 import logging
 import signal

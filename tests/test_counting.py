@@ -1,5 +1,3 @@
-"""Contamination = Chlorella / (Arthrospira + Chlorella), with a safe zero total."""
-
 import pytest
 
 from bioscan.counting import CellCounts, contamination_ratio, is_critical, status_for
@@ -21,11 +19,11 @@ def test_negative_counts_rejected():
 
 
 @pytest.mark.parametrize("target,contaminant,expected", [
-    (99, 1, "okay"),        # 1.00 %
-    (50, 1, "okay"),        # 1.96 %
-    (49, 1, "critical"),    # exactly 2.00 %
-    (98, 2, "critical"),    # exactly 2.00 %
-    (97, 3, "critical"),    # 3.00 %
+    (99, 1, "okay"),
+    (50, 1, "okay"),
+    (49, 1, "critical"),
+    (98, 2, "critical"),
+    (97, 3, "critical"),
 ])
 def test_threshold_boundary_at_two_percent(target, contaminant, expected):
     assert status_for(target, contaminant) == expected

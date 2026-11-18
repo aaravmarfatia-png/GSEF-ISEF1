@@ -1,18 +1,10 @@
-"""Key results against the design goals, from visuals/reported_results.csv.
-
-    python visuals/make_results_chart.py
-
-Draws only the values in the CSV (the team's reported results); it adds no
-data of its own. Writes results_summary.png (300 dpi) and results_summary.pdf.
-"""
-
 import csv
 import os
 
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 INK, INK_2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
@@ -61,7 +53,6 @@ def main():
              "offline (no cloud connection or external GPU). Dashed red lines are the design goals.",
              fontsize=12, color=INK_2)
 
-    # A: processing speed, reported as a range of averages
     style(ax1, "A", "Processing speed per frame", "x")
     lo, hi, goal = speed["low"], speed["high"], speed["goal"]
     ax1.barh([0], [hi - lo], left=[lo], height=0.42, color=BLUE)
@@ -78,7 +69,6 @@ def main():
              "the goal, with no significant slowdown at 15 %+ contamination",
              transform=ax1.transAxes, fontsize=11, color=INK_2, va="top")
 
-    # B: absolute margin of error at the two contamination levels reported
     style(ax2, "B", "Margin of error in % contamination", "y")
     labels = ["2 %\nChlorella", "15 % or more\nChlorella"]
     values = [err2["value"], err15["value"]]
@@ -94,7 +84,6 @@ def main():
     ax2.text(0, -0.24, "Absolute difference between the detected and\nactual contamination",
              transform=ax2.transAxes, fontsize=11, color=INK_2, va="top")
 
-    # C: mean average precision
     style(ax3, "C", "Detection accuracy", "y")
     ax3.bar(["mAP"], [mean_ap["value"]], width=0.45, color=BLUE)
     ax3.bar(["mAP"], [100 - mean_ap["value"]], bottom=[mean_ap["value"]], width=0.45, color=BLUE, alpha=0.15)

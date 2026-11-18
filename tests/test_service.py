@@ -1,5 +1,3 @@
-"""The unattended service: self-check, logging, results files, restarts and shutdown."""
-
 import glob
 import logging
 import os
@@ -37,12 +35,12 @@ def make_service(tmp_path, fail_camera=0, **kw):
 
 
 def test_runs_passes_then_shuts_down_safely(tmp_path):
-    service = make_service(tmp_path, fail_camera=2)     # self-check and first open fail, then it appears
+    service = make_service(tmp_path, fail_camera=2)
     assert service.run(passes=2) == 0
     fw = service._sim_serial.fw
     assert service.passes_done == 2
-    assert (fw.x_pos, fw.y_pos) == (0, 0)                # stage back at the start
-    assert all(p.value() == 0 for p in fw.x_pins + fw.y_pins)   # coils off
+    assert (fw.x_pos, fw.y_pos) == (0, 0)
+    assert all(p.value() == 0 for p in fw.x_pins + fw.y_pins)
     assert service._sim_serial.sent[-1] == "RELEASE"
     snap = service.state.snapshot()
     assert snap["activity"] == "stopping" and snap["problems"] == {}
@@ -83,11 +81,11 @@ def test_power_loss_mid_move_pauses_until_someone_confirms(tmp_path):
     assert service.ensure_stage()
     service.positions.save("old-boot", 400, 0, moving=True)
     service._drop_stage(Exception("simulated power cut"))
-    service._sim_serial = type(service._sim_serial)()       # the Pico restarted
+    service._sim_serial = type(service._sim_serial)()
     assert not service.ensure_stage()
     snap = service.state.snapshot()
     assert snap["stage_uncertain"] and "Slide is at start" in snap["problems"]["stage"]
-    assert service._sim_serial.fw.steps_taken == 0          # nothing moved while uncertain
+    assert service._sim_serial.fw.steps_taken == 0
     service.confirm_home()
     service._handle_confirm_home()
     assert service.ensure_stage() and not service.state.snapshot()["stage_uncertain"]
@@ -101,7 +99,7 @@ def test_low_disk_space_is_shown(tmp_path):
 
 
 def test_logs_rotate_and_stay_bounded(tmp_path):
-    s = settings(tmp_path, log_max_mb=0.001, log_backups=2)     # ~1 KB per file
+    s = settings(tmp_path, log_max_mb=0.001, log_backups=2)
     path = svc.setup_logging(s)
     log = logging.getLogger("bioscan.test")
     try:

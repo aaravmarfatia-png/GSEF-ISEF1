@@ -1,5 +1,3 @@
-"""Dropping a YOLOv8 .tflite file into models/: finding it, reading its classes, decoding it."""
-
 import importlib.util
 import json
 import os
@@ -22,7 +20,6 @@ NAMES = {0: "Arthrospira platensis", 1: "Chlorella vulgaris"}
 
 
 def fake_tflite(path, names=NAMES, end2end=False, extra=None):
-    """A stand-in .tflite: flatbuffer-ish bytes plus metadata appended the way Ultralytics does it."""
     path.write_bytes(b"\x1c\x00\x00\x00TFL3" + os.urandom(64))
     if names is not None:
         meta = {"author": "Ultralytics", "task": "detect", "imgsz": [320, 320], "end2end": end2end,
@@ -33,7 +30,6 @@ def fake_tflite(path, names=NAMES, end2end=False, extra=None):
 
 
 def v8_output(preds, n_classes=2):
-    """preds: (cx, cy, w, h, *scores) normalised like an Ultralytics INT8 export -> [1, 4+C, N]."""
     arr = np.array(preds, dtype=np.float32).T[np.newaxis, ...]
     assert arr.shape[1] == 4 + n_classes
     return arr
@@ -76,7 +72,7 @@ def test_output_layouts():
     assert output_layout([1, 2100, 7], 2) == "yolov5"
     assert output_layout([1, 300, 6], 2, end2end=True) == "end2end"
     with pytest.raises(ModelError, match="doesn't fit 2 classes"):
-        output_layout([1, 84, 8400], 2)                 # an 80-class COCO model
+        output_layout([1, 84, 8400], 2)
 
 
 def test_find_model_by_any_name(tmp_path):
@@ -89,9 +85,9 @@ def test_find_model_by_any_name(tmp_path):
     fake_tflite(tmp_path / "best_float32.tflite")
     assert find_model(configured).endswith("best_float32.tflite")
     fake_tflite(tmp_path / "best_int8.tflite")
-    assert find_model(configured).endswith("best_int8.tflite")   # the 8-bit one wins
+    assert find_model(configured).endswith("best_int8.tflite")
     fake_tflite(tmp_path / "other.tflite")
-    assert find_model(configured).endswith("best_int8.tflite")   # still the only 8-bit one
+    assert find_model(configured).endswith("best_int8.tflite")
     two = tmp_path / "two"
     two.mkdir()
     fake_tflite(two / "a.tflite")
@@ -99,39 +95,37 @@ def test_find_model_by_any_name(tmp_path):
     with pytest.raises(ModelError, match="several models"):
         find_model(str(two / "model.tflite"))
     fake_tflite(tmp_path / "model.tflite")
-    assert find_model(configured) == configured                  # an exact name always wins
+    assert find_model(configured) == configured
 
 
 def test_reversed_classes_are_counted_correctly(tmp_path):
     path = fake_tflite(tmp_path / "best_int8.tflite", names={0: "Chlorella vulgaris", 1: "Arthrospira platensis"})
-    out = v8_output([(0.5, 0.5, 0.1, 0.1, 0.0, 0.9),     # model class 1 = Arthrospira
-                     (0.2, 0.2, 0.05, 0.05, 0.8, 0.0)])  # model class 0 = Chlorella
+    out = v8_output([(0.5, 0.5, 0.1, 0.1, 0.0, 0.9),
+                     (0.2, 0.2, 0.05, 0.05, 0.8, 0.0)])
     detector = TFLiteDetector(str(path), interpreter_factory=lambda p: FakeInterpreter(out, input_dtype=np.float32))
     assert detector.class_warning is None
     found = sorted(d.class_id for d in detector.detect(blank_frame()))
     assert found == [0, 1]
     by_conf = {round(d.confidence, 1): d.class_id for d in detector.detect(blank_frame())}
-    assert by_conf[0.9] == 0 and by_conf[0.8] == 1               # mapped to our ids
+    assert by_conf[0.9] == 0 and by_conf[0.8] == 1
 
 
 def test_letterbox_maps_boxes_back_to_the_frame(tmp_path):
     path = fake_tflite(tmp_path / "m.tflite")
-    # 640x480 frame into a 320x320 input: scale 0.5, 40 px gray bars top and bottom.
-    # A box centred at input (160, 60) is at frame (320, (60-40)/0.5 = 40).
     out = v8_output([(0.5, 60 / 320, 20 / 320, 20 / 320, 0.95, 0.0)])
     interp = FakeInterpreter(out, input_dtype=np.float32)
     detector = TFLiteDetector(str(path), interpreter_factory=lambda p: interp)
     (d,) = detector.detect(blank_frame(640, 480, value=255))
     assert (d.x1, d.y1, d.x2, d.y2) == (300, 20, 340, 60)
     padded = interp.last_input[0]
-    assert padded[0, 160, 0] == pytest.approx(114 / 255)          # gray bar at the top
-    assert padded[160, 160, 0] == pytest.approx(1.0)              # the white frame in the middle
+    assert padded[0, 160, 0] == pytest.approx(114 / 255)
+    assert padded[160, 160, 0] == pytest.approx(1.0)
 
 
 def test_end2end_output(tmp_path):
     path = fake_tflite(tmp_path / "e2e.tflite", end2end=True)
     rows = np.zeros((1, 300, 6), np.float32)
-    rows[0, 0] = [100, 140, 140, 180, 0.9, 1]                     # x1 y1 x2 y2 score class (input px)
+    rows[0, 0] = [100, 140, 140, 180, 0.9, 1]
     detector = TFLiteDetector(str(path), interpreter_factory=lambda p: FakeInterpreter(rows, input_dtype=np.float32),
                               letterbox=False)
     (d,) = detector.detect(blank_frame(320, 320))
@@ -172,18 +166,18 @@ def test_service_picks_up_a_model_dropped_in_while_running(tmp_path, monkeypatch
     assert not service.ensure_detector()
     assert "no model yet" in service.state.snapshot()["problems"]["model"]
 
-    fake_tflite(models / "best_int8.tflite")                       # drag and drop
+    fake_tflite(models / "best_int8.tflite")
     assert service.ensure_detector() and loads == [str(models / "best_int8.tflite")]
     assert "model" not in service.state.snapshot()["problems"]
     first = service.detector
 
-    fake_tflite(models / "best_int8.tflite")                       # replaced with a new version that
-    older = time.time() - 3600                                      # kept the original file's older time
+    fake_tflite(models / "best_int8.tflite")
+    older = time.time() - 3600
     os.utime(models / "best_int8.tflite", (older, older))
     assert service.ensure_detector() and service.detector is not first and len(loads) == 2
 
     os.remove(models / "best_int8.tflite")
-    fake_tflite(models / "broken.tflite")                          # a bad file doesn't take the old one away
+    fake_tflite(models / "broken.tflite")
     assert service.ensure_detector() and service.detector is not None
     assert "still using the previous one" in service.state.snapshot()["problems"]["model"]
 

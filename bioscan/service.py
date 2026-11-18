@@ -1,12 +1,3 @@
-"""Runs the scanner unattended: what `python -m bioscan` starts at boot.
-
-It never exits because of missing hardware. A webcam, Pico or model that
-isn't there is shown on the display and retried every few seconds; scanning
-starts (or resumes) as soon as everything is available. It stops only when
-told to (systemd stop or shutdown), and then sends the stage home, turns the
-motor coils off and closes its files.
-"""
-
 import glob
 import json
 import logging
@@ -31,13 +22,12 @@ from .state import SharedState
 
 log = logging.getLogger("bioscan.service")
 
-QUEUE_RETRY_S = 60      # how often to retry queued alert emails
-WAIT_STEP_S = 5         # how often to wake up while waiting between passes
-MODEL_SETTLE_S = 2      # a new model file must be unchanged this long before it is loaded
+QUEUE_RETRY_S = 60
+WAIT_STEP_S = 5
+MODEL_SETTLE_S = 2
 
 
 def setup_logging(settings, verbose=False):
-    """Log to a rotating file on the SD card, and warnings to stderr (the systemd journal)."""
     log_dir = os.path.join(settings.data_path, "logs")
     os.makedirs(log_dir, exist_ok=True)
     path = os.path.join(log_dir, "bioscan.log")
@@ -56,7 +46,6 @@ def setup_logging(settings, verbose=False):
         handler._bioscan = True
         root.addHandler(handler)
     root.setLevel(logging.DEBUG if verbose else logging.INFO)
-    # The display asks for /stats twice a second; logging each request would wear out the SD card.
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     return path
 
@@ -66,7 +55,6 @@ def free_disk_mb(path):
 
 
 def prune_results(results_dir, keep_months):
-    """Delete monthly result files beyond the newest `keep_months`. Returns the files removed."""
     files = sorted(glob.glob(os.path.join(results_dir, "scan_log_????-??.csv")))
     old = files[:-keep_months] if len(files) > keep_months else []
     for path in old:
@@ -133,7 +121,6 @@ class Service:
         self._failed_model = None
         self.passes_done = 0
 
-    # Hardware
 
     def _open_camera(self):
         if self.video:
@@ -156,7 +143,6 @@ class Service:
                            s.path(s.chlorella_path) if s.chlorella_path else "")
 
     def _model_file(self):
-        """((path, mtime, size), ...) for the model file(s) that should be in use, or None."""
         if self.s.use_stub:
             return None
         try:
@@ -165,11 +151,9 @@ class Service:
             return None
 
     def _still_copying(self, model_files):
-        # A file being copied keeps changing. (A finished copy may keep the original's older time.)
         return any(time.time() - mtime < MODEL_SETTLE_S for _, mtime, _ in model_files)
 
     def _model_changed(self):
-        """True once a new or replaced model file has finished copying in."""
         current = self._model_file()
         if current is None or current == self._loaded_model or current == self._failed_model:
             return False
@@ -181,7 +165,6 @@ class Service:
         self.state.set_problem("camera", message)
 
     def ensure_detector(self):
-        """Load the model, or a new one dropped into models/. True when a model is ready."""
         if self.detector is not None and not self._model_changed():
             return True
         file_now = self._model_file()
@@ -236,7 +219,6 @@ class Service:
         return link, result
 
     def ensure_stage(self):
-        """Connect to the Pico if needed. True when the stage is ready to scan."""
         if not self.s.stage_enabled:
             return True
         if self.stage is not None:
@@ -282,7 +264,6 @@ class Service:
         self.stage = None
 
     def confirm_home(self):
-        """Called from the display button once a person has put the slide back at the start."""
         self._confirm_home.set()
 
     def _handle_confirm_home(self):
@@ -299,7 +280,6 @@ class Service:
         log.info("Slide confirmed at the start position; stage reset to (0, 0)")
         self._set_uncertain(False)
 
-    # Housekeeping
 
     def housekeeping(self, now=None):
         now = time.monotonic() if now is None else now
@@ -331,7 +311,6 @@ class Service:
             log.error("Couldn't save the last result: %s", exc)
 
     def _restore_last_result(self):
-        """Show the last result from before a restart, so a critical result stays on screen."""
         try:
             with open(self.last_result_path) as fh:
                 data = json.load(fh)
@@ -341,7 +320,6 @@ class Service:
         except (OSError, ValueError, KeyError, TypeError) as exc:
             log.warning("Ignoring unreadable %s: %s", self.last_result_path, exc)
 
-    # Start-up check
 
     def self_check(self):
         checks = []
@@ -409,7 +387,6 @@ class Service:
             add("Email", False, "not set up; alerts show on screen only", "warning")
         return checks
 
-    # Main loop
 
     def _start_display(self):
         if not self._start_display_server:
@@ -462,7 +439,6 @@ class Service:
             self.housekeeping()
 
     def run(self, passes=0):
-        """Run until stopped (or until `passes` passes have finished, if non-zero)."""
         log.info("BioScan starting (settings: %s)", self.s.source)
         self._start_display()
         self.state.update(activity=status.STARTING)
@@ -497,7 +473,6 @@ class Service:
         self.stop_event.set()
 
     def shutdown(self):
-        """Send the stage home, turn the coils off and close everything."""
         log.info("Shutting down")
         self.state.update(activity=status.STOPPING)
         if self.stage is not None:

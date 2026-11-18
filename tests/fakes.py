@@ -1,8 +1,6 @@
-"""Stand-ins for the webcam, Pico, TFLite model and SMTP server."""
-
 import numpy as np
 
-from bioscan.simulate import SimulatedPicoSerial, load_firmware  # noqa: F401
+from bioscan.simulate import SimulatedPicoSerial
 
 
 def blank_frame(w=640, h=480, value=0):
@@ -10,8 +8,6 @@ def blank_frame(w=640, h=480, value=0):
 
 
 class FakeVideoCapture:
-    """Replaces cv2.VideoCapture. Yields `frames` in order, or blank frames forever."""
-
     instances = []
 
     def __init__(self, index, backend=0, *, opened=True, frames=None):
@@ -24,7 +20,7 @@ class FakeVideoCapture:
         self.reads = 0
         FakeVideoCapture.instances.append(self)
 
-    def isOpened(self):  # noqa: N802 (OpenCV's name)
+    def isOpened(self):
         return self._opened and not self.released
 
     def set(self, prop, value):
@@ -42,13 +38,10 @@ class FakeVideoCapture:
         self.released = True
 
 
-# The Pico simulator lives in the package so the practice runs can use it too.
 FirmwareSerial = SimulatedPicoSerial
 
 
 class FakeInterpreter:
-    """A TFLite interpreter with an int8 input that always returns `output`."""
-
     def __init__(self, output, input_size=320, input_dtype=np.int8,
                  input_quant=(1 / 255, -128), output_quant=(0.0, 0)):
         self.output = output
@@ -79,8 +72,6 @@ class FakeInterpreter:
 
 
 class FakeSMTP:
-    """Replaces smtplib.SMTP and records what would have been sent."""
-
     sessions = []
     fail_with = None
 
@@ -120,8 +111,6 @@ class StaticFrames:
 
 
 class ScriptedDetector:
-    """Returns the given detection lists in turn, one per call, repeating."""
-
     mode = "model"
 
     def __init__(self, per_stop):

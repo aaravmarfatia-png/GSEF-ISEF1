@@ -1,5 +1,3 @@
-"""Pi <-> Pico serial link, with the serial port wired to the real firmware logic."""
-
 import pytest
 
 from bioscan import config
@@ -17,13 +15,12 @@ def test_serpentine_has_25_unique_stops_starting_at_origin():
     assert len(stops) == 25 == len(set(stops))
     assert stops[0] == (0, 0)
     assert stops[:6] == [(0, 0), (400, 0), (800, 0), (1200, 0), (1600, 0), (1600, 400)]
-    # neighbouring stops are exactly one cell apart (no long jumps)
     for (x1, y1), (x2, y2) in zip(stops, stops[1:]):
         assert abs(x2 - x1) + abs(y2 - y1) == 400
 
 
 def test_default_grid_fits_inside_firmware_limits():
-    from fakes import load_firmware
+    from bioscan.simulate import load_firmware
 
     fw = load_firmware()
     for x, y in serpentine_stops():
@@ -62,7 +59,7 @@ def test_stray_boot_text_is_ignored():
     ser = FirmwareSerial()
     link, _ = make_link(ser)
     ser._rx.append(b"MicroPython v1.24 banner\n")
-    ser.reset_input_buffer = lambda: None   # keep the noise in the buffer
+    ser.reset_input_buffer = lambda: None
     link.ping()
 
 

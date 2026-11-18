@@ -1,5 +1,3 @@
-"""One model per species (Spirulina + Chlorella), rotated-box (OBB) output, and datasets in models/."""
-
 import json
 import math
 import os
@@ -76,18 +74,15 @@ def test_explicit_paths_win(tmp_path):
 
 
 def test_obb_output_is_decoded_as_rotated_boxes():
-    # [1, 4 + 1 class + angle, N]: one filament, long and tilted 30 degrees, normalised coordinates
     raw = np.array([[0.5, 0.5, 0.5, 0.05, 0.9, math.radians(30)]], np.float32).T[np.newaxis]
     (d,) = decode_output(raw, None, 320, 320, input_size=320, num_classes=1, layout="obb")
     assert d.class_id == 0 and d.polygon is not None and len(d.polygon) == 4
     xs = [p[0] for p in d.polygon]
     assert d.x1 == min(xs) and d.x2 == max(xs)
-    # 160 px long at 30 degrees spans about 160*cos(30) = 139 px across
     assert 130 < d.x2 - d.x1 < 150
 
 
 def test_rotated_overlap_removal_keeps_parallel_neighbours():
-    # Two thin diagonal filaments side by side: upright boxes overlap a lot, rotated ones don't.
     a = [0.5, 0.50, 0.6, 0.03, 0.9, math.radians(45)]
     b = [0.5, 0.56, 0.6, 0.03, 0.8, math.radians(45)]
     raw = np.array([a, b], np.float32).T[np.newaxis]
@@ -96,7 +91,7 @@ def test_rotated_overlap_removal_keeps_parallel_neighbours():
 
 def test_obb_model_loads_with_its_task(tmp_path):
     path = fake_tflite(tmp_path / "spirulina.tflite", {0: "Spirulina"}, task="obb")
-    out = np.array([[0.5, 0.5, 0.3, 0.05, 0.9, 0.2]], np.float32).T[np.newaxis]     # [1, 6, 1]
+    out = np.array([[0.5, 0.5, 0.3, 0.05, 0.9, 0.2]], np.float32).T[np.newaxis]
     det = TFLiteDetector(str(path), interpreter_factory=lambda p: FakeInterpreter(out, input_dtype=np.float32))
     assert det.layout == "obb" and det.species == {TARGET}
     (d,) = det.detect(blank_frame())
@@ -135,7 +130,6 @@ def test_same_cell_claimed_by_both_models_counts_once():
     multi = MultiModelDetector([s, c], cross_iou=0.5)
     (d,) = multi.detect(blank_frame())
     assert d.class_id == CONTAMINANT and multi.conflicts == 1
-    # A small Chlorella cell lying on a long filament is a different cell: both kept.
     s2 = Fixed([Detection(0, 100, 300, 120, TARGET, 0.9)])
     assert len(MultiModelDetector([s2, c]).detect(blank_frame())) == 2
 

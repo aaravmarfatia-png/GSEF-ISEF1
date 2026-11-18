@@ -1,5 +1,3 @@
-"""tools/prepare_chlorella.py: split, merged classes, originals, source untouched."""
-
 import importlib.util
 import os
 import pathlib
@@ -30,15 +28,15 @@ def test_split_classes_and_originals(tmp_path):
     assert sum(v["cells"] for v in summary.values()) == 60
     names = {split: sorted(os.listdir(out / split / "images")) for split in ("train", "valid", "test")}
     everything = [n for v in names.values() for n in v]
-    assert len(everything) == len(set(everything)) == 30                  # no photo in two splits
+    assert len(everything) == len(set(everything)) == 30
     assert any(n.startswith("clusters_") for n in names["valid"] + names["test"])
     label = (out / "train" / "labels" / names["train"][0].replace(".png", ".txt")).read_text()
-    assert all(line.startswith("0 ") for line in label.splitlines())      # class 1 merged into Chlorella
+    assert all(line.startswith("0 ") for line in label.splitlines())
     image = out / "train" / "images" / names["train"][0]
     group, number = names["train"][0][:-4].split("_")
-    assert image.read_bytes() == f"{group}-{number}".encode()             # the full-size original
+    assert image.read_bytes() == f"{group}-{number}".encode()
     assert "0: Chlorella vulgaris" in (out / "data.yaml").read_text()
-    assert sorted(str(p.relative_to(src)) for p in src.rglob("*")) == before   # source unchanged
+    assert sorted(str(p.relative_to(src)) for p in src.rglob("*")) == before
 
 
 def test_same_seed_same_split(tmp_path):

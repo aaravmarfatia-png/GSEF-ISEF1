@@ -7,7 +7,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from fakes import FakeSMTP, FakeVideoCapture  # noqa: E402
+from fakes import FakeSMTP, FakeVideoCapture
 
 
 @pytest.fixture(autouse=True)

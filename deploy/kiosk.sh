@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Opens the display full screen once the scanner's page is up, and reopens it
-# if the browser ever closes. Started from the desktop's autostart file.
 URL=${BIOSCAN_URL:-http://127.0.0.1:5050}
 BROWSER=$(command -v chromium || command -v chromium-browser)
 

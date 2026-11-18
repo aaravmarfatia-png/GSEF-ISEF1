@@ -1,5 +1,3 @@
-"""State shared between the scan thread and the display."""
-
 import threading
 import time
 
@@ -24,8 +22,8 @@ class SharedState:
             "last_pass": None,
             "last_alert": None,
             "message": "",
-            "problems": {},          # component -> message, e.g. {"camera": "unplugged"}
-            "checks": [],            # start-up self-check results
+            "problems": {},
+            "checks": [],
             "queued_alerts": 0,
             "stage_uncertain": False,
             "next_scan": None,
@@ -34,7 +32,6 @@ class SharedState:
 
     def update(self, **fields):
         with self._lock:
-            # Catch typos in field names instead of silently adding new keys.
             unknown = set(fields) - set(self._data)
             if unknown:
                 raise KeyError(f"unknown state field(s): {sorted(unknown)}")
@@ -46,7 +43,6 @@ class SharedState:
             self._data["updated"] = time.time()
 
     def set_problem(self, component, message):
-        """Show (or with message=None, clear) a hardware problem on the display."""
         with self._lock:
             problems = dict(self._data["problems"])
             if message:

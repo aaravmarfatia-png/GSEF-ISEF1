@@ -1,15 +1,3 @@
-"""Check the model(s) before trusting their counts.
-
-    python -m bioscan.check_model                       # whatever is in models/
-    python -m bioscan.check_model --image slide.jpg     # also try them on a real photo
-
-Shows which model file(s) the scanner will use and which species each one
-detects, prints what is inside each file (classes, input size, output layout),
-times a few runs, and with --image saves a copy of the picture with the
-detections drawn on it (green = Arthrospira, red = Chlorella) to
-data/model_check.jpg. Run it on the Pi, which has the TFLite runtime.
-"""
-
 import argparse
 import os
 import sys
@@ -56,7 +44,7 @@ def _describe_file(path):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="python -m bioscan.check_model", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(prog="python -m bioscan.check_model", description="Check the model(s) before trusting their counts.")
     p.add_argument("path", nargs="*", help="model file(s) (default: what the scanner would use)")
     p.add_argument("--image", help="a real micrograph to try the model(s) on")
     p.add_argument("--config", help="settings file")

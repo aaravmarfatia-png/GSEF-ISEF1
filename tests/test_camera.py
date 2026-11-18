@@ -1,5 +1,3 @@
-"""USB webcam capture (cv2.VideoCapture) with a configurable device index."""
-
 import importlib
 import pathlib
 
@@ -21,7 +19,7 @@ def test_opens_requested_device_index_and_sets_resolution():
     assert cap.props[cv2.CAP_PROP_FRAME_WIDTH] == 800
     assert cap.props[cv2.CAP_PROP_FRAME_HEIGHT] == 600
     assert cap.props[cv2.CAP_PROP_BUFFERSIZE] == 1
-    assert cap.reads == config.CAMERA_WARMUP_FRAMES   # warm-up frames discarded
+    assert cap.reads == config.CAMERA_WARMUP_FRAMES
     assert cam.read().shape == (480, 640, 3)
     cam.close()
     assert cap.released
@@ -97,7 +95,7 @@ def test_frame_grabber_fresh_frame_is_newer_than_request():
         after, _ = grabber.latest()
         assert frame is not None
         assert after >= before + 3
-        assert seen                                  # display callback received frames
+        assert seen
     finally:
         grabber.stop()
 
@@ -116,7 +114,6 @@ def test_frame_grabber_surfaces_camera_failure():
 
 
 def test_no_picamera_dependency_anywhere():
-    """The system uses a USB webcam only; no picamera/picamera2 imports or requirements."""
     import re
 
     code_import = re.compile(r"^\s*(import|from)\s+picamera", re.MULTILINE | re.IGNORECASE)

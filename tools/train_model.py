@@ -1,20 +1,3 @@
-"""Train a YOLOv8 model from a Roboflow dataset and export the .tflite file the Pi runs.
-
-Run this on Google Colab (Runtime > Change runtime type > GPU) or a Linux
-computer with a GPU:
-
-    pip install ultralytics
-    python tools/train_model.py "Spirulina Detection/data.yaml"
-    python tools/train_model.py "Chlorella Detection/data.yaml"
-
-It looks at the label files to pick the model type: rotated boxes (YOLOv8 OBB,
-which is how the Spirulina dataset is labelled) or ordinary boxes. When it
-finishes it prints the .tflite file to copy into models/ on the Pi.
-
-The class names in data.yaml are stored in the model and tell the scanner which
-species it detects, so keep them as "Spirulina" (or "Arthrospira") and "Chlorella".
-"""
-
 import argparse
 import glob
 import os
@@ -25,7 +8,6 @@ CONTAMINANT_WORDS = ("chlorella", "vulgaris")
 
 
 def label_task(dataset_dir):
-    """'obb' if most label lines are rotated boxes or outlines (9+ numbers), else 'detect'."""
     lengths = []
     for path in glob.glob(os.path.join(dataset_dir, "*", "labels", "*.txt"))[:300]:
         with open(path) as fh:
@@ -65,7 +47,7 @@ def main(argv=None):
               "the scanner won't know which species this model detects.")
 
     try:
-        out = trained.export(format="litert", quantize=8, data=data, imgsz=args.imgsz)   # Ultralytics 8.4+
+        out = trained.export(format="litert", quantize=8, data=data, imgsz=args.imgsz)
     except Exception as exc:
         print(f"New-style export didn't work ({exc}); trying the older TFLite export...")
         out = trained.export(format="tflite", int8=True, data=data, imgsz=args.imgsz)

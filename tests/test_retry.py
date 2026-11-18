@@ -1,5 +1,3 @@
-"""Retrying and reconnecting when the webcam or Pico is missing or drops out."""
-
 import threading
 
 import pytest
@@ -14,8 +12,6 @@ from fakes import StaticFrames, blank_frame
 
 
 class FlakySource:
-    """Gives `good` frames, then raises, like a webcam being unplugged."""
-
     def __init__(self, good):
         self.good = good
         self.closed = False
@@ -69,10 +65,10 @@ def test_grabber_reopens_after_unplug():
     grabber = FrameGrabber(opener=opener, retry_seconds=0.01).start()
     try:
         assert wait_for(lambda: len(sources) == 2 and grabber.healthy)
-        assert sources[0].closed                       # the dead one was closed before reopening
+        assert sources[0].closed
     finally:
         grabber.stop()
-    assert sources[1].closed                           # and the live one is closed on stop
+    assert sources[1].closed
 
 
 def test_fresh_frame_fails_fast_while_camera_is_down():
@@ -124,7 +120,7 @@ def test_recovery_same_pico_trusts_its_position(tmp_path):
     link = _link(fw, store)
     assert recover_position(link, store) == RECOVERY_OK
     link.move_to(800, 400)
-    again = _link(fw, store)                          # Pi reconnects; Pico kept power
+    again = _link(fw, store)
     assert recover_position(again, store) == RECOVERY_OK
     assert again.position == (800, 400)
 
@@ -134,7 +130,7 @@ def test_recovery_restores_position_after_pico_restart(tmp_path):
     link = _link(load_firmware(), store)
     recover_position(link, store)
     link.move_to(1200, 400)
-    restarted = load_firmware()                        # new boot id, position reset to 0, 0
+    restarted = load_firmware()
     again = _link(restarted, store)
     assert recover_position(again, store) == RECOVERY_RESTORED
     assert (restarted.x_pos, restarted.y_pos) == (1200, 400)
@@ -145,7 +141,7 @@ def test_recovery_is_uncertain_if_power_was_lost_mid_move(tmp_path):
     store = PositionStore(str(tmp_path / "pos.json"))
     link = _link(load_firmware(), store)
     recover_position(link, store)
-    store.save(link.boot_id, 400, 0, moving=True)      # the Pi died while waiting for a move to finish
+    store.save(link.boot_id, 400, 0, moving=True)
     again = _link(load_firmware(), store)
     assert recover_position(again, store) == RECOVERY_UNCERTAIN
 
@@ -175,12 +171,12 @@ def test_service_drops_and_reconnects_the_pico_after_a_failed_pass(tmp_path):
                       port_finder=lambda s: "sim", serial_factory=lambda *a: serial)
     service.grabber = StaticFrames()
     assert service.ensure_detector() and service.ensure_stage()
-    serial.drop_replies = True                         # the Pico stops answering mid-pass
+    serial.drop_replies = True
     service.stage._move_timeout = 0.05
     assert service._scan_once(1) is False
     assert service.stage is None and "Pico" in service.state.snapshot()["problems"]["stage"]
     serial.drop_replies = False
-    assert service.ensure_stage()                      # reconnects, and the stage goes back to the start
+    assert service.ensure_stage()
     assert (serial.fw.x_pos, serial.fw.y_pos) == (0, 0)
 
 
@@ -198,14 +194,14 @@ def test_firmware_new_commands():
 def test_firmware_line_buffer_discards_a_fragment_left_by_a_dropped_connection():
     fw = load_firmware()
     buf = fw.LineBuffer(stale_ms=2000)
-    for ch in "MOVE 4":                                # the Pi disconnects mid-command
+    for ch in "MOVE 4":
         assert buf.feed(ch, 0) is None
     buf.expire(5000)
     assert buf.pending == ""
     line = None
-    for ch in "PING\n":                                # after reconnecting
+    for ch in "PING\n":
         line = buf.feed(ch, 5001) or line
     assert line == "PING"
-    for ch in "X" * 200 + "\n":                        # garbage can't grow without limit
+    for ch in "X" * 200 + "\n":
         buf.feed(ch, 6000)
     assert buf.pending == ""
