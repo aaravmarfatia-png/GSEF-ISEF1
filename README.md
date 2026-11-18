@@ -28,6 +28,16 @@ file and run `python visuals/make_results_chart.py` if they change.
 
 ![Results compared with our design goals](visuals/results_summary.png)
 
+**Manual vs. automated counts.** Each trained model counted every photo in its
+held-out test set (33 Spirulina, 62 Chlorella), and the count is compared with
+the labelled (manual) count. Spirulina: r² = 0.83, 222 found vs. 211 labelled,
+test mAP50 74.0 %. Chlorella: r² = 0.97, 698 vs. 625, test mAP50 83.1 %. Both
+models are YOLOv8n, started from pretrained weights and fine-tuned for 100
+epochs in Google Colab. The data is in `models/bioscan_runs/results/`. Copy it
+to `results/` and run `python visuals/make_model_charts.py` to redraw the chart.
+
+![Manual vs. automated counts](visuals/manual_vs_model.png)
+
 **Training data.** Both species: 960 distinct photos (332 Spirulina, 628
 Chlorella vulgaris), split 770 / 95 / 95 (80 / 10 / 10 %) for training,
 validation and testing, with 2,262 labelled Spirulina filaments and 5,991

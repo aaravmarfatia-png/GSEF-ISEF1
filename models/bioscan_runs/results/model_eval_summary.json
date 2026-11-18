@@ -1,0 +1,28 @@
+[
+ {
+  "species": "Spirulina",
+  "weights": "/content/runs/spirulina/weights/best.pt",
+  "test_photos": 33,
+  "mAP50": 0.7395085977519988,
+  "mAP50_95": 0.42489039444625976,
+  "precision": 0.7646097355850409,
+  "recall": 0.7360659770893406,
+  "conf": 0.25,
+  "colab_gpu_ms_per_photo_median": 66.01970500014431,
+  "manual_total": 211,
+  "model_total": 222
+ },
+ {
+  "species": "Chlorella vulgaris",
+  "weights": "/content/runs/chlorella/weights/best.pt",
+  "test_photos": 62,
+  "mAP50": 0.8308348668005707,
+  "mAP50_95": 0.3980604306866135,
+  "precision": 0.8396777646681749,
+  "recall": 0.7960912396353818,
+  "conf": 0.25,
+  "colab_gpu_ms_per_photo_median": 79.0636120000272,
+  "manual_total": 625,
+  "model_total": 698
+ }
+]
