@@ -28,7 +28,13 @@ file and run `python visuals/make_results_chart.py` if they change.
 
 ![Results compared with our design goals](visuals/results_summary.png)
 
-**Spirulina training data.** Statistics of all 3,652 hand-labelled filaments
+**Training data.** Both species: 1,160 photos (532 Spirulina, 628 Chlorella
+vulgaris), split 970 / 95 / 95 for training, validation and testing, with
+3,652 labelled Spirulina filaments and 5,991 labelled Chlorella cells.
+
+![Training data](visuals/training_data.png)
+
+**Spirulina training data.** Statistics of all 3,652 labelled filaments
 in the 532-image Roboflow dataset. Filaments point in every direction and are
 a median of 12 times longer than they are wide, so an upright box around a
 typical filament is about 78 % background. That is why the Spirulina model uses
@@ -46,7 +52,8 @@ sample video; repeat them on the Pi once the models are trained.
 Regenerate the charts with:
 
 ```bash
-python visuals/make_charts.py "models/Spirulina Detection"
+python tools/prepare_chlorella.py "models/Chlorella vulgaris Detection" training/chlorella
+python visuals/make_charts.py "models/Spirulina Detection" training/chlorella
 ```
 
 Results charts (model vs. manual counts, accuracy, regression, Bland-Altman)
@@ -193,8 +200,16 @@ export TFLite on the Pi, or on a Mac with Python 3.13 or newer.
 ```bash
 pip install ultralytics
 python tools/train_model.py "Spirulina Detection/data.yaml"    # rotated boxes, picked from the labels
-python tools/train_model.py "Chlorella Detection/data.yaml"
+python tools/prepare_chlorella.py "models/Chlorella vulgaris Detection" training/chlorella
+python tools/train_model.py training/chlorella/data.yaml       # ordinary boxes
 ```
+
+The Chlorella photos come as `distinct/` and `clusters/` groups with box
+labels in `bbs/`, so `tools/prepare_chlorella.py` turns them into a training set
+first. It uses the full-size originals (the 640×640 copies are squashed from
+4:3 to square), counts both label classes as Chlorella vulgaris, splits each
+group 80/10/10 with a fixed seed, and hard-links the photos so no disk space is
+used. The source folder isn't changed.
 
 Each run prints the `.tflite` file to copy into `models/`. If you already have
 trained weights (`best.pt`), use `python tools/export_model.py best.pt --data data.yaml`

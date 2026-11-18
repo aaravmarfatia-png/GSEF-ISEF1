@@ -1,10 +1,12 @@
 """Poster charts drawn from real project data.
 
-    python visuals/make_charts.py "models/Spirulina Detection"
+    python visuals/make_charts.py "models/Spirulina Detection" training/chlorella
 
-1. spirulina_dataset.png/.pdf: what the hand-labelled Spirulina training set
+1. training_data.png/.pdf: both species' training sets (photos, split, labelled
+   cells). The Chlorella set is the one made by tools/prepare_chlorella.py.
+2. spirulina_dataset.png/.pdf: what the labelled Spirulina training set
    looks like, and why the model uses rotated boxes.
-2. system_validation.png/.pdf: the alert-threshold test and the display
+3. system_validation.png/.pdf: the alert-threshold test and the display
    smoothness test, run on the real scanner code (simulated stage, sample video).
 
 Results charts (model vs. manual counts) come from analysis/analyze.py once
@@ -12,7 +14,6 @@ real counts are recorded.
 """
 
 import glob
-import math
 import os
 import sys
 
@@ -100,7 +101,7 @@ def dataset_chart(folder):
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9.5))
     fig.suptitle("Spirulina training data: 532 microscope images, "
-                 f"{len(filaments):,} hand-labelled filaments", x=0.04, ha="left", fontsize=18,
+                 f"{len(filaments):,} labelled filaments", x=0.04, ha="left", fontsize=18,
                  fontweight="bold", color=INK)
     size_text = ", ".join(f"{n} at {w}×{h}" for (w, h), n in sorted(sizes.items(), key=lambda kv: -kv[1]))
     fig.text(0.04, 0.925, f"Roboflow export, rotated-box labels. Split: {splits['train']} training / "
@@ -209,7 +210,104 @@ def validation_chart():
             "p95": smooth["p95_gap_ms"], "max": smooth["max_gap_ms"]}
 
 
+def split_counts(folder):
+    """{split: [labelled objects per image]} for a YOLO folder with train/valid/test."""
+    out = {}
+    for split in ("train", "valid", "test"):
+        per_image = []
+        for image in sorted(glob.glob(os.path.join(folder, split, "images", "*"))):
+            label = os.path.join(folder, split, "labels", os.path.splitext(os.path.basename(image))[0] + ".txt")
+            n = 0
+            if os.path.exists(label):
+                with open(label) as fh:
+                    n = sum(1 for line in fh if len(line.split()) >= 5)
+            per_image.append(n)
+        out[split] = per_image
+    return out
+
+
+def training_data_chart(spirulina_folder, chlorella_folder):
+    species = [("Spirulina", split_counts(spirulina_folder), AQUA, "filaments"),
+               ("Chlorella vulgaris", split_counts(chlorella_folder), ORANGE, "cells")]
+    totals = {name: sum(len(v) for v in counts.values()) for name, counts, _, _ in species}
+    split_totals = {split: sum(len(counts[split]) for _, counts, _, _ in species) for split in ("train", "valid", "test")}
+    all_images = sum(totals.values())
+
+    fig, axes = plt.subplots(1, 3, figsize=(16, 6.2), gridspec_kw={"width_ratios": [1.25, 1.1, 0.85]})
+    fig.suptitle(f"Training data: {all_images:,} microscope photos of the two species", x=0.035, ha="left",
+                 fontsize=20, fontweight="bold", color=INK)
+    fig.text(0.035, 0.875, f"Split for training / validation / testing: {split_totals['train']} / "
+             f"{split_totals['valid']} / {split_totals['test']} photos "
+             f"({100 * split_totals['train'] / all_images:.0f} / {100 * split_totals['valid'] / all_images:.0f} / "
+             f"{100 * split_totals['test'] / all_images:.0f} %). Spirulina labelled with rotated boxes, Chlorella with boxes.",
+             fontsize=12, color=INK_2)
+
+    # A: photos per species, by split (one hue, darker = more data)
+    ax = axes[0]
+    style(ax, "Photos per species", "Photos", "", "A")
+    ax.grid(True, axis="x", color=GRID, linewidth=0.8)
+    ax.grid(False, axis="y")
+    shades = {"train": BLUE, "valid": "#6da7ec", "test": "#b7d3f6"}
+    names = [name for name, _, _, _ in species]
+    left = np.zeros(len(species))
+    for split, label in (("train", "training"), ("valid", "validation"), ("test", "testing")):
+        widths = np.array([len(counts[split]) for _, counts, _, _ in species])
+        ax.barh(names, widths, left=left, color=shades[split], edgecolor=SURFACE, linewidth=2, height=0.55,
+                label=label)
+        for i, w in enumerate(widths):
+            if w >= 40:
+                ax.text(left[i] + w / 2, i, str(w), ha="center", va="center", fontsize=11,
+                        color="white" if split == "train" else INK)
+        left += widths
+    for i, name in enumerate(names):
+        ax.text(left[i] + 8, i, f"{totals[name]} photos", va="center", fontsize=12.5, fontweight="bold", color=INK)
+    ax.set_xlim(0, max(left) * 1.38)
+    ax.invert_yaxis()
+    ax.tick_params(axis="y", labelsize=12.5, colors=INK)
+    ax.legend(loc="upper left", bbox_to_anchor=(0, -0.2), ncols=3, frameon=False, fontsize=11)
+
+    # B: labelled objects per photo for each species
+    ax = axes[1]
+    style(ax, "Labelled cells per photo", "Labelled cells (Spirulina: filaments) in the photo", "Photos", "B")
+    per_photo = {name: np.concatenate([np.array(v) for v in counts.values()]) for name, counts, _, _ in species}
+    top = int(np.percentile(np.concatenate(list(per_photo.values())), 98)) + 2
+    bins = np.arange(0, top + 2, 2)
+    for name, _, color, _ in species:
+        ax.hist(np.clip(per_photo[name], 0, top), bins=bins, histtype="step", linewidth=2.4, color=color,
+                label=name)
+    ax.legend(frameon=False, fontsize=11, loc="upper right")
+    text = "\n".join(f"{name}: median {np.median(per_photo[name]):.0f}" for name, _, _, _ in species)
+    ax.text(0.98, 0.72, text, transform=ax.transAxes, ha="right", va="top", fontsize=11, color=INK,
+            bbox=dict(boxstyle="round,pad=0.35", facecolor=SURFACE, edgecolor=GRID))
+    ax.text(0, -0.24, f"Photos with more than {top} are grouped at the right edge.", transform=ax.transAxes,
+            fontsize=11, color=INK_2, va="top")
+
+    # C: total labelled objects
+    ax = axes[2]
+    style(ax, "Labelled objects", "", "Labelled objects", "C")
+    objects = [int(per_photo[name].sum()) for name in names]
+    ax.bar([n.replace(" ", "\n") for n in names], objects, color=[c for _, _, c, _ in species], width=0.55)
+    for i, (v, (_, _, _, kind)) in enumerate(zip(objects, species)):
+        ax.text(i, v + max(objects) * 0.02, f"{v:,}\n{kind}", ha="center", va="bottom", fontsize=12.5,
+                fontweight="bold", color=INK)
+    ax.set_ylim(0, max(objects) * 1.28)
+    ax.tick_params(axis="x", labelsize=12, colors=INK)
+
+    fig.tight_layout(rect=(0.02, 0.05, 0.98, 0.85), w_pad=4)
+    for ext in ("png", "pdf"):
+        fig.savefig(os.path.join(HERE, f"training_data.{ext}"), dpi=300, bbox_inches="tight", pad_inches=0.3)
+    plt.close(fig)
+    return {"images": totals, "split": split_totals,
+            "objects": dict(zip(names, objects)),
+            "median_per_photo": {n: float(np.median(per_photo[n])) for n in names}}
+
+
 if __name__ == "__main__":
     folder = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "models", "Spirulina Detection")
+    chlorella = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "training", "chlorella")
+    if os.path.isdir(chlorella):
+        print("training data:", training_data_chart(folder, chlorella))
+    else:
+        print(f"skipping the two-species chart: no {chlorella} (run tools/prepare_chlorella.py first)")
     print("dataset:", dataset_chart(folder))
     print("validation:", validation_chart())
