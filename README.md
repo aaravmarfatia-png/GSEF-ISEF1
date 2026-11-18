@@ -21,6 +21,13 @@ A slide with no cells reads 0 % with the status "no cells".
 Poster-ready charts and diagrams (300 dpi PNG for printing, plus vector PDF)
 are in `visuals/`. The charts use only real project data.
 
+**Results.** Our measured results against the design goals: processing speed
+on the Raspberry Pi 4, margin of error at 2 % and at 15 %+ Chlorella, and mean
+average precision. The values are in `visuals/reported_results.csv`; edit that
+file and run `python visuals/make_results_chart.py` if they change.
+
+![Results compared with our design goals](visuals/results_summary.png)
+
 **Spirulina training data.** Statistics of all 3,652 hand-labelled filaments
 in the 532-image Roboflow dataset. Filaments point in every direction and are
 a median of 12 times longer than they are wide, so an upright box around a

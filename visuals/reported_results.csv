@@ -1,0 +1,7 @@
+# Results reported in the team's abstract. Edit these if the numbers change;
+# make_results_chart.py draws only what is in this file.
+metric,value,low,high,goal,unit,note
+speed_ms_per_frame,,142,151,200,ms,"Raspberry Pi 4, YOLOv8, average per frame"
+error_at_2pct,0.4,,,2,percentage points,"absolute margin of error at 2% Chlorella"
+error_at_15pct_plus,1.2,,,2,percentage points,"absolute margin of error at 15% Chlorella or more"
+map,92.5,,,,%,"mean average precision"
