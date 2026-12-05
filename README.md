@@ -422,3 +422,4 @@ python -m pytest
 - Sending the byte Ctrl-C (0x03) to the Pico stops its firmware until it is
   power-cycled. The Pi never sends it, but don't type Ctrl-C into a serial
   terminal connected to the Pico unless you mean to.
+# GSEF-ISEF
