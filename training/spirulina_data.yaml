@@ -1,0 +1,7 @@
+# Points at the Roboflow export without changing it.
+path: "/Users/aaravmarfatia/Documents/GSEF - ISEF/models/Spirulina Detection"
+train: train/images
+val: valid/images
+test: test/images
+names:
+  0: Spirulina
