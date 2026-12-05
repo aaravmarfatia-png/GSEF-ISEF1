@@ -43,9 +43,10 @@ FirmwareSerial = SimulatedPicoSerial
 
 class FakeInterpreter:
     def __init__(self, output, input_size=320, input_dtype=np.int8,
-                 input_quant=(1 / 255, -128), output_quant=(0.0, 0)):
+                 input_quant=(1 / 255, -128), output_quant=(0.0, 0), channels_first=False):
         self.output = output
-        self.input_details = [{"index": 0, "shape": np.array([1, input_size, input_size, 3]),
+        input_shape = [1, 3, input_size, input_size] if channels_first else [1, input_size, input_size, 3]
+        self.input_details = [{"index": 0, "shape": np.array(input_shape),
                                "dtype": input_dtype, "quantization": input_quant}]
         self.output_details = [{"index": 1, "shape": np.array(output.shape),
                                 "dtype": output.dtype.type, "quantization": output_quant}]

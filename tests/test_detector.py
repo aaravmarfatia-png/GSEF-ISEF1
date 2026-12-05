@@ -76,6 +76,27 @@ def test_tflite_detector_quantizes_input_and_decodes():
     assert [d.class_id for d in dets] == [1]
 
 
+def test_tflite_detector_accepts_channels_first_input():
+    out = v8_tensor([(160, 160, 32, 32, 0.0, 0.95)])
+    interp = FakeInterpreter(out, channels_first=True)
+    det = TFLiteDetector("unused.tflite", interpreter_factory=lambda path: interp)
+    frame = blank_frame(640, 480, value=255)
+    frame[:, :, 0] = 0
+    dets = det.detect(frame)
+    assert interp.last_input.shape == (1, 3, 320, 320)
+    assert (det.input_w, det.input_h) == (320, 320)
+    assert interp.last_input[0, :, 160, 160].tolist() == [127, 127, -128]
+    assert [d.class_id for d in dets] == [1]
+
+
+def test_tflite_detector_rejects_unknown_input_layout():
+    out = v8_tensor([(160, 160, 32, 32, 0.0, 0.95)])
+    interp = FakeInterpreter(out)
+    interp.input_details[0]["shape"] = np.array([1, 320, 320, 4])
+    with pytest.raises(Exception, match=r"\[1, H, W, 3\] or \[1, 3, H, W\]"):
+        TFLiteDetector("unused.tflite", interpreter_factory=lambda path: interp)
+
+
 def test_stub_detector_is_deterministic_and_labelled():
     a = StubDetector(seed=3).detect(blank_frame())
     b = StubDetector(seed=3).detect(blank_frame())

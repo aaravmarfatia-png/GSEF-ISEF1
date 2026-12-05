@@ -401,9 +401,15 @@ class TFLiteDetector:
         self._input = self.interpreter.get_input_details()[0]
         self._output = self.interpreter.get_output_details()[0]
         shape = self._input["shape"]
-        if len(shape) != 4 or int(shape[3]) != 3:
-            raise ModelError(f"the model expects input {list(shape)}; it should be [1, H, W, 3]")
-        self.input_h, self.input_w = int(shape[1]), int(shape[2])
+        dims = [int(d) for d in shape]
+        if len(dims) == 4 and dims[3] == 3:
+            self.channels_first = False
+            self.input_h, self.input_w = dims[1], dims[2]
+        elif len(dims) == 4 and dims[1] == 3:
+            self.channels_first = True
+            self.input_h, self.input_w = dims[2], dims[3]
+        else:
+            raise ModelError(f"the model expects input {dims}; it should be [1, H, W, 3] or [1, 3, H, W]")
         num_classes = len(names) if names else self._classes_from_shape(task)
         self.class_map, self.species, self.class_warning = model_classes(model_path, names, num_classes)
         self.num_classes = num_classes
@@ -463,7 +469,9 @@ class TFLiteDetector:
             x = np.round(x / scale + zero_point) if scale else np.round(x * 255.0)
             info = np.iinfo(dtype)
             x = np.clip(x, info.min, info.max)
-        return x.astype(dtype)[np.newaxis, ...]
+        if self.channels_first:
+            x = x.transpose(2, 0, 1)
+        return np.ascontiguousarray(x.astype(dtype)[np.newaxis, ...])
 
     def detect(self, frame):
         self.interpreter.set_tensor(self._input["index"], self.preprocess(frame))
