@@ -1,0 +1,24 @@
+metric,value,target,met,note
+slides,24,,,
+mean |model - manual mean| (percentage points),0.126,<= 0.1,no,
+mean |model - counter 1| (percentage points),0.136,<= 0.1,no,
+mean |model - counter 2| (percentage points),0.119,<= 0.1,no,
+slides within ±0.1 points of manual mean,41.7%,,,
+accuracy (all slides),99.9%,> 90%,yes,"most cells are Arthrospira, so this stays high even if Chlorella detection is weak; check precision and recall too"
+accuracy > 90% at every concentration,,,yes,
+precision,0.971,,,TP / (TP + FP)
+recall,0.996,,,TP / (TP + FN)
+F1,0.983,,,
+alert latency mean (s),0.018,,,11 alerts
+alert latency max (s),0.028,,,
+false alarm rate below 2%,7.7%,,,1 of 13 runs below 2%
+missed alert rate at/above 2%,9.1%,,,1 of 11 runs at/above 2%
+"regression r² (Chlorella counts, model vs manual)",0.992,,,"slope 0.992, intercept 0.371"
+"regression r² (Arthrospira counts, model vs manual)",0.999,,,"slope 1.004, intercept -1.989"
+"regression r² (counter 1 vs counter 2, Chlorella)",0.995,,,how well the two people agree with each other
+paired t-test p (contamination %),0.0784,,,alpha 0.05
+Wilcoxon signed-rank p (contamination %),0.0534,,,alpha 0.05
+paired t-test p (Chlorella counts),0.0846,,,alpha 0.05
+"equivalence test (TOST, ±0.1 points) p",0.1142,< 0.05,no,p < 0.05 means the difference is shown to be within ±0.1
+Bland-Altman bias (percentage points),0.060,,,
+Bland-Altman 95% limits of agreement,-0.252 to 0.372,inside ±0.1,no,

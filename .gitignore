@@ -2,15 +2,4 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
-results/
-*.log
-*.zip
 .DS_Store
-.env
-analysis_output/
-data/
-models/**/*
-!models/**/
-!models/**/*.tflite
-!models/README.md
-training/

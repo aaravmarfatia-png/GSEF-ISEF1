@@ -1,0 +1,2 @@
+pass,start_time,consensus_time,target,contaminant,contamination_pct,status,alert,emailed,alert_latency_s,return_error_x,return_error_y,model_mode,skipped_frames
+1,1794886815.803,1794886827.471,745,20,2.6144,critical,1,0,0.007,0,0,stub,0

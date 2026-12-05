@@ -1,0 +1,7 @@
+pass,start_time,consensus_time,target,contaminant,contamination_pct,status,alert,emailed,alert_latency_s,return_error_x,return_error_y,model_mode,skipped_frames
+1,1794930239.027,1794930250.705,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
+1,1794930397.341,1794930409.017,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
+1,1794930552.709,1794930564.387,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
+1,1795017689.465,1795017701.142,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
+1,1795017752.531,1795017764.208,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
+1,1795020592.975,1795020604.656,745,20,2.6144,critical,1,0,0.000,0,0,stub,0
